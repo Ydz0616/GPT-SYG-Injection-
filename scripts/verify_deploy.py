@@ -10,7 +10,8 @@ import urllib.request
 
 
 def get(url: str, method: str = "GET") -> tuple[int, dict]:
-    req = urllib.request.Request(url, method=method, data=b"{}" if method == "POST" else None)
+    req = urllib.request.Request(url, method=method, data=b"{}" if method == "POST" else None,
+                                 headers={"User-Agent": "live-lab-verify/1"})  # CF blocks Python-urllib's UA
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
             return r.status, dict(r.headers)
