@@ -1,0 +1,53 @@
+import pytest
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+
+from live_lab.app import create_app
+from live_lab.config import Settings
+
+
+def _client(**overrides) -> TestClient:
+    settings = Settings(_env_file=None, realtime_api_key="sk-test", langfuse_public_key="",
+                        langfuse_secret_key="", **overrides)
+    return TestClient(create_app(settings))
+
+
+def test_live_page_renders():
+    with _client() as client:
+        page = client.get("/live")
+    assert page.status_code == 200
+    assert 'id="live-start"' in page.text and "/static/live.js" in page.text
+
+
+def test_admission_requires_a_key():
+    settings = Settings(_env_file=None, realtime_api_key="", langfuse_public_key="", langfuse_secret_key="")
+    with TestClient(create_app(settings)) as client:
+        assert client.post("/api/live/session", json={}).status_code == 503
+
+
+def test_admission_is_one_time_and_bound_to_its_token():
+    with _client() as client:
+        admission = client.post("/api/live/session", json={"name": "Ada"}).json()
+        assert admission["call_sid"].startswith("WEB") and admission["stream_sid"].startswith("WS")
+        headers = {"origin": "http://testserver"}
+        with client.websocket_connect("/api/live/control", headers=headers) as ws:
+            ws.send_json({"event": "start", "call_sid": admission["call_sid"],
+                          "stream_sid": admission["stream_sid"], "token": "wrong", "sdp": "v=0"})
+            with pytest.raises(WebSocketDisconnect) as closed:
+                ws.receive_text()
+        assert closed.value.code == 1008
+        # the failed attempt consumed the admission
+        with client.websocket_connect("/api/live/control", headers=headers) as ws:
+            ws.send_json({"event": "start", "call_sid": admission["call_sid"],
+                          "stream_sid": admission["stream_sid"], "token": admission["token"],
+                          "sdp": "v=0"})
+            with pytest.raises(WebSocketDisconnect):
+                ws.receive_text()
+
+
+def test_control_socket_rejects_cross_origin():
+    with _client() as client:
+        with pytest.raises(WebSocketDisconnect) as closed:
+            with client.websocket_connect("/api/live/control", headers={"origin": "http://evil"}):
+                pass
+    assert closed.value.code == 1008

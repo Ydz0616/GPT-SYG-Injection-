@@ -1,0 +1,263 @@
+/* Live styles were written against the org/larrybyyd console tokens. main's app.css has
+   its own (smaller) palette, so the tokens this sheet needs are defined here, mapped onto
+   main's semantic variables, and scoped to the Live surfaces rather than :root. */
+.live-page, .acct-voice {
+  --space-2: 2px; --space-4: 4px; --space-8: 8px; --space-10: 10px; --space-12: 12px;
+  --space-16: 16px; --space-20: 20px; --space-24: 24px;
+  --border-radius-md: 8px; --border-radius-xl: 12px; --border-radius-full: 999px;
+  --border-width-regular: 1px;
+  --duration-fast: 150ms; --duration-slow: 240ms;
+  --ease-out: ease-out; --ease-standard: cubic-bezier(.4, 0, .2, 1);
+  --font-heading-md-size: 16px; --font-text-sm-size: 14px;
+  --font-text-xs-size: 13px; --font-text-xs-line-height: 18.2px;
+  --font-weight-medium: 500; --font-weight-semibold: 600;
+  --titlebar-height: 0px;
+  --color-text-primary: var(--ink); --color-text-secondary: var(--ink-2);
+  --color-text-tertiary: var(--ink-3); --color-text-inverse: var(--fill-ink);
+  --color-text-info: var(--accent); --color-text-danger: var(--fail);
+  --color-text-success: light-dark(#265b19, #7ab948);
+  --color-text-warning: light-dark(#5a4815, #d1a041);
+  --color-background-primary: var(--panel); --color-background-secondary: var(--panel-2);
+  --color-background-tertiary: var(--bg); --color-background-inverse: var(--fill);
+  --color-background-info: var(--accent-soft);
+  --color-background-warning: light-dark(#f6eedf, #483a0f);
+  --color-border-secondary: var(--rule-2); --color-border-tertiary: var(--rule);
+  --color-border-info: var(--accent); --color-border-danger: var(--fail);
+  --color-border-success: light-dark(#437426, #599130);
+  --color-border-warning: light-dark(#805c1f, #a87829);
+  --color-fill-hover: var(--hover);
+}
+
+/* Larry's Live page only (live.html links this; app.css carries nothing of it). */
+
+/* Live: one stage, one primary action. The orb is the only moving part and only moves
+   while the session is up; the accent goes to it and to the "live" state, nowhere else. */
+.live-stage { display: flex; flex-direction: column; align-items: center; gap: var(--space-16); padding: var(--space-24) 0 var(--space-8); text-align: center; }
+.live-orb { position: relative; width: 72px; height: 72px; }
+.live-orb span { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--color-border-secondary); }
+.live-orb span:first-child { background: var(--color-background-primary); }
+#live-state[data-state="live"] { background: var(--color-background-info); color: var(--color-text-info); border-color: var(--color-border-info); }
+#live-state[data-state="connecting"], #live-state[data-state="ending"] { animation: pulse 1.2s ease-in-out infinite; }
+#live-state[data-state="error"] { background: var(--color-background-warning); color: var(--color-text-warning); border-color: transparent; }
+.live-orb[data-state="live"] span { border-color: var(--color-border-info); }
+.live-orb[data-state="live"] span:nth-child(2) { animation: orb 2.4s ease-out infinite; }
+.live-orb[data-state="live"] span:nth-child(3) { animation: orb 2.4s ease-out 1.2s infinite; }
+.live-orb[data-state="connecting"] span:first-child { animation: pulse 1.2s ease-in-out infinite; }
+.live-orb[data-state="speaking"] span { border-color: var(--color-border-info); }
+.live-orb[data-state="speaking"] span:first-child { background: var(--color-background-info); }
+.live-orb[data-state="speaking"] span:nth-child(2) { animation: orb 1.2s ease-out infinite; }
+@keyframes orb { from { transform: scale(1); opacity: .8 } to { transform: scale(1.9); opacity: 0 } }
+/* The core breathes with whoever is talking: --level is the live RMS (0..1) of the
+   microphone while listening, of playback while the assistant speaks. */
+.live-orb[data-state="live"] span:first-child, .live-orb[data-state="speaking"] span:first-child {
+  transform: scale(calc(1 + var(--level, 0) * .45)); transition: transform 60ms linear;
+  box-shadow: 0 0 0 calc(var(--level, 0) * 14px) var(--color-background-info);
+}
+/* The hi-fi switch is a pressed/unpressed toggle in the same row as the other controls,
+   like Mute — outlined when off, accent outline + soft fill when on. The note below it
+   always states which mode is active. */
+.live-hifi .ico { width: 14px; height: 14px; flex: none; }
+.live-hifi[aria-pressed="true"] { border-color: var(--color-border-info); color: var(--color-text-info); background: var(--color-background-info); }
+.live-note, .live-hint { margin: 0; font-size: var(--font-text-xs-size); color: var(--color-text-tertiary); text-wrap: pretty; }
+.live-lede { max-width: none; text-wrap: pretty; margin: 0 0 var(--space-24); }
+.live-phone-sect { flex-wrap: wrap; row-gap: 0; }
+.live-phone-sect h2 { flex: none; }
+.live-phone { display: flex; flex-direction: column; gap: var(--space-12); padding-top: var(--space-16); }
+.live-phone-number { font-size: var(--font-heading-md-size); font-weight: var(--font-weight-semibold); color: var(--color-text-primary); text-decoration: none; }
+.live-phone-steps { margin: 0; padding-left: var(--space-20); font-size: var(--font-text-xs-size); color: var(--color-text-secondary); line-height: 1.7; }
+.live-controls { display: flex; gap: var(--space-8); flex-wrap: wrap; justify-content: center; }
+#live-card [hidden] { display: none !important; }
+.live-log { list-style: none; margin: 0; padding: var(--space-4) 0; }
+.live-log li { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: var(--space-12); padding: var(--space-12) var(--space-24); font-size: var(--font-text-sm-size); line-height: 1.55; border-top: var(--border-width-regular) solid var(--color-border-tertiary); }
+.live-log li:first-child { border-top: 0; }
+.live-log li.empty { display: block; text-align: center; color: var(--color-text-tertiary); font-size: var(--font-text-xs-size); padding: var(--space-24); }
+.live-log .who { font-size: var(--font-text-xs-size); font-weight: var(--font-weight-semibold); color: var(--color-text-tertiary); padding-top: 2px; }
+.live-log li[data-kind="assistant"] .who { color: var(--color-text-info); }
+.live-log li[data-kind="tool"] { color: var(--color-text-secondary); font-style: italic; }
+.live-log .txt { overflow-wrap: anywhere; }
+.live-log li[data-kind="caller"] .txt:empty::after { content: "…"; color: var(--color-text-tertiary); }
+/* Assistant text shows up as it is heard; after an interruption the unsaid rest stays, faded. */
+.live-log .txt .ahead { display: none; }
+.live-log .txt .unheard { color: var(--color-text-tertiary); opacity: .6; }
+.live-log li[data-cut="true"] .txt::after { content: " —"; color: var(--color-text-tertiary); opacity: .6; }
+@media (max-width: 560px) { .live-log li { grid-template-columns: 1fr; gap: 2px; } }
+
+/* Live as a chat: Larry on the left, the signed-in person on the right, newest at the bottom
+   just above the voice controls. Task islands sit between the chat and the controls. */
+/* The page is one screen: the chat takes what the dock leaves and scrolls on its own, the
+   dock stays put at the bottom, and islands float over the chat's lower edge so opening one
+   never moves the controls. */
+.wrap:has(.live-page) { padding-bottom: var(--space-16); }
+.live-page { display: flex; flex-direction: column; height: calc(100dvh - var(--titlebar-height) - var(--space-12) - var(--space-16)); min-height: 440px; }
+.live-page > .live-lede { flex: none; margin-bottom: var(--space-12); }
+.live-chat { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; margin-bottom: var(--space-12); }
+.live-chat .live-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-16); }
+.live-chat .live-log li { display: flex; flex-direction: column; gap: var(--space-2); padding: 0; border-top: 0; max-width: 80%; align-self: flex-start; }
+.live-chat .live-log li[data-kind="caller"] { align-self: flex-end; align-items: flex-end; }
+.live-chat .live-log li.empty { align-self: stretch; max-width: none; }
+.live-chat .live-log .who { padding: 0 var(--space-8); }
+.live-chat .live-log .txt { padding: var(--space-8) var(--space-12); border-radius: var(--border-radius-xl); background: var(--color-background-secondary); color: var(--color-text-primary); }
+.live-chat .live-log li[data-kind="caller"] .txt { background: var(--color-background-info); color: var(--color-text-info); }
+.live-chat .live-log li.work-anchor { align-self: center; max-width: 100%; }
+.work-anchor-btn { display: inline-flex; align-items: center; gap: var(--space-8); max-width: 100%; min-height: 28px; padding: 0 var(--space-12); border-radius: var(--border-radius-full); border: var(--border-width-regular) solid var(--color-border-tertiary); background: var(--color-background-primary); color: var(--color-text-secondary); font: inherit; font-size: var(--font-text-xs-size); cursor: pointer; }
+.work-anchor-btn:hover { border-color: var(--color-border-secondary); }
+.work-anchor-kind, .work-anchor-state { flex: none; color: var(--color-text-tertiary); }
+.work-anchor-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; color: var(--color-text-primary); }
+/* Task islands: dark pills centred just above the voice controls, one per request. A
+   running island is two lines (title and timer, then its latest step rolling over); done
+   it shrinks to a one-line capsule, then sinks back into its chat anchor. Opening one
+   grows it to a full-width panel of every step. Its outline is animated (width and height)
+   as well as opacity and transform: that change of shape is what an island is for. */
+.live-dock { position: relative; flex: none; }
+.live-dock > .err:empty { display: none; }
+.live-islands { position: absolute; left: var(--space-12); right: var(--space-12); bottom: calc(100% + var(--space-24)); z-index: 5;
+                display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: var(--space-8); pointer-events: none; }
+.live-islands > * { pointer-events: auto; }
+.live-islands { max-height: var(--island-room, 60vh); overflow-y: auto; overscroll-behavior: contain; }
+.live-islands .island[data-expanded="true"] { max-height: min(520px, var(--island-room, 60vh)); overflow-y: auto; overscroll-behavior: contain; }
+.live-chat .live-log::after { content: ""; flex: none; height: var(--island-pad, 0px); }
+.live-bar { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-10, 10px) var(--space-12) var(--space-10, 10px) var(--space-16); }
+.live-bar .live-orb { flex: none; width: 32px; height: 32px; }
+.live-say { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.live-say .live-hint { color: var(--color-text-secondary); font-size: var(--font-text-sm-size); }
+.live-say > p.live-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-say > p.live-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.live-clock { flex: none; color: var(--color-text-tertiary); font-size: var(--font-text-xs-size); font-variant-numeric: tabular-nums; }
+.live-bar .live-controls { flex: none; flex-wrap: nowrap; }
+#live-card .live-clock[hidden] { display: none !important; }
+.live-phone-pop { position: relative; }
+.live-phone-pop > summary { list-style: none; }
+.live-phone-pop > summary::-webkit-details-marker { display: none; }
+.live-phone-pop[open] > summary { background: var(--color-fill-hover); }
+.live-phone-pop > .live-phone { position: absolute; right: 0; bottom: calc(100% + var(--space-8)); z-index: 6; width: min(340px, calc(100vw - 32px));
+                                padding: var(--space-16); box-shadow: 0 8px 24px rgb(0 0 0 / .12); text-align: left; }
+@media (max-width: 1023px) { .live-page { height: calc(100dvh - var(--rail-hd) - var(--titlebar-height) - var(--space-24) - var(--space-16)); } }
+.live-bar[data-stack] { flex-wrap: wrap; row-gap: var(--space-8); position: relative; }
+.live-bar[data-stack] .live-controls { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-start; }
+.live-bar[data-stack] .live-say > p.live-hint { white-space: normal; }
+.live-bar[data-stack] .live-phone-pop { position: static; }
+.live-bar[data-stack] .live-phone-pop > .live-phone { left: 0; right: 0; width: auto; }
+@media (max-width: 720px) { .live-page > .live-lede { display: none; } }
+.live-islands[hidden] { display: none; }
+.island { --island-dim: color-mix(in srgb, var(--color-text-inverse) 62%, transparent);
+          --island-line: color-mix(in srgb, var(--color-text-inverse) 16%, transparent);
+          position: relative; flex: 0 1 auto; min-width: 0; max-width: min(440px, 100%); overflow: hidden;
+          border-radius: 22px; background: var(--color-background-inverse); color: var(--color-text-inverse);
+          box-shadow: 0 6px 20px rgb(0 0 0 / .18); transform-origin: 50% 100%;
+          transition: border-radius var(--duration-slow) var(--ease-standard),
+                      background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out); }
+.island[data-capsule="true"] { max-width: min(280px, 100%); border-radius: var(--border-radius-full); }
+/* Open, it reads as the request's record: the light card of the rest of the console. */
+.island[data-expanded="true"] { --island-dim: var(--color-text-tertiary); --island-line: var(--color-border-tertiary);
+                                flex: 1 1 100%; max-width: 640px; border-radius: var(--border-radius-xl);
+                                background: var(--color-background-primary); color: var(--color-text-primary);
+                                box-shadow: inset 0 0 0 var(--border-width-regular) var(--color-border-tertiary); }
+.island[data-expanded="true"] :is(.island-step, .island-steps li) { color: var(--color-text-secondary); }
+.island[data-expanded="true"] .island-step.shimmer { background-image: linear-gradient(90deg, var(--color-text-tertiary) 35%, var(--color-text-primary) 50%, var(--color-text-tertiary) 65%); }
+.island::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 2px solid transparent; opacity: 0; pointer-events: none; }
+.island:is([data-state="confirm"], [data-state="approval"])::after { border-color: var(--color-border-warning); animation: island-ring 1.6s ease-in-out infinite; }
+.island[data-state="failed"]::after { border-color: var(--color-border-danger); opacity: 1; }
+.island.flash[data-state="done"]::after { border-color: var(--color-border-success); animation: island-flash 900ms var(--ease-out); }
+@keyframes island-ring { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+@keyframes island-flash { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .island::after { animation: none !important; }
+  .island:is([data-state="confirm"], [data-state="approval"])::after { opacity: 1; }
+}
+.island-head { display: flex; align-items: center; gap: var(--space-8); width: 100%; min-height: 36px; padding: var(--space-8) var(--space-16) var(--space-8) var(--space-12); border: 0; background: none; color: inherit; font: inherit; font-size: var(--font-text-sm-size); text-align: left; cursor: pointer; border-radius: inherit; }
+.island-head:focus-visible { outline: 2px solid var(--color-border-info); outline-offset: -2px; }
+.island[data-capsule="true"] .island-head { min-height: 28px; padding-block: var(--space-4); font-size: var(--font-text-xs-size); }
+.island:is([data-state="running"], [data-state="queued"]) .island-dot { animation: pulse 1.4s ease-in-out infinite; }
+.island-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--font-weight-semibold); }
+.island-beads { flex: none; display: inline-flex; gap: var(--space-4); }
+.island-beads:empty { display: none; }
+.island-bead { width: 6px; height: 6px; box-shadow: 0 0 0 2px var(--island-line); }
+.island-badge { flex: none; font-size: var(--font-text-xs-size); color: var(--island-dim); }
+.island[data-capsule="true"] .island-badge { display: none; }
+.island-time { flex: none; font-size: var(--font-text-xs-size); color: var(--island-dim); font-variant-numeric: tabular-nums; }
+.island-now { display: grid; overflow: hidden; padding: 0 var(--space-16) var(--space-8) calc(var(--space-12) + 8px + var(--space-8)); font-size: var(--font-text-xs-size); color: var(--island-dim); }
+.island-now-line { grid-area: 1 / 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.island :is(.island-now-line, .island-step).shimmer { font-size: var(--font-text-xs-size); background-image: linear-gradient(90deg, var(--island-dim) 35%, var(--color-text-inverse) 50%, var(--island-dim) 65%); }
+.island:is([data-expanded="true"], [data-capsule="true"]) .island-now { display: none; }
+.island:not([data-expanded="true"]) .island-body { display: none; }
+.island-body { display: flex; flex-direction: column; gap: var(--space-12); padding: 0 var(--space-16) var(--space-16); border-top: var(--border-width-regular) solid var(--island-line); }
+.island-entry { display: flex; flex-direction: column; gap: var(--space-4); padding-top: var(--space-12); font-size: var(--font-text-xs-size); }
+.island-entry + .island-entry { margin-left: var(--space-16); padding-left: var(--space-12); border-left: var(--border-width-regular) solid var(--island-line); }
+.island-ask { margin: 0; display: flex; align-items: baseline; gap: var(--space-8); }
+.island-ask-who { flex: none; color: var(--island-dim); font-weight: var(--font-weight-semibold); }
+.island-ask-text { flex: 1 1 auto; min-width: 0; color: inherit; overflow-wrap: anywhere; }
+.island-chip { flex: none; padding: 0 var(--space-8); border-radius: var(--border-radius-full); background: color-mix(in srgb, currentColor 8%, transparent); color: var(--island-dim); }
+.island-entry[data-state="done"] .island-chip { color: var(--color-text-success); }
+.island-entry[data-state="failed"] .island-chip { color: var(--color-text-danger); }
+.island-entry:is([data-state="confirm"], [data-state="approval"], [data-state="late"]) .island-chip { color: var(--color-text-warning); }
+/* Steps are a timeline: one rail, a node per call, the newest at the bottom. */
+.island-steps { list-style: none; margin: var(--space-4) 0 0 3px; padding: 0 0 0 var(--space-12); display: flex; flex-direction: column; gap: var(--space-4); border-left: var(--border-width-regular) solid var(--island-line); }
+.island-steps li { position: relative; display: flex; align-items: center; gap: var(--space-8); color: var(--island-dim); }
+.island-steps li > .dot { position: absolute; left: calc(-1 * var(--space-12) - 4px); box-shadow: 0 0 0 3px var(--color-background-primary); }
+.island-step { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; column-gap: var(--space-8); overflow-wrap: anywhere; }
+.island-tool { flex: none; color: var(--color-text-primary); font-weight: var(--font-weight-semibold); }
+.island-steps li[data-state="failed"] .island-tool { color: var(--color-text-danger); }
+.island-step.shimmer .island-tool { color: inherit; }
+.island-step-n, .island-step-ms, .island-status { flex: none; color: var(--island-dim); font-variant-numeric: tabular-nums; }
+.island-status { margin: 0; }
+.island-result { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-4); padding: var(--space-8) var(--space-12); border-radius: var(--border-radius-md); background: var(--color-background-secondary); }
+.island-result-k { color: var(--island-dim); font-weight: var(--font-weight-semibold); }
+.island-result-v { margin: 0; color: var(--color-text-primary); overflow-wrap: anywhere; }
+.island .lnk { color: inherit; text-decoration: underline; }
+.island .dot.err, .work-anchor .dot.err { background: var(--color-border-danger); }
+/* Waiting on the caller, an island turns to the light card so its standard buttons read. */
+.island:is([data-state="confirm"], [data-state="approval"]):not([data-expanded="true"]) {
+  --island-dim: var(--color-text-tertiary); --island-line: var(--color-border-tertiary);
+  background: var(--color-background-primary); color: var(--color-text-primary);
+  box-shadow: inset 0 0 0 var(--border-width-regular) var(--color-border-tertiary); }
+.island-acts-slot:empty { display: none; }
+.island-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-8); }
+.island-acts-slot > .island-acts { padding: 0 var(--space-16) var(--space-12); }
+.island-entry > .island-acts { margin-top: var(--space-4); }
+.island-acts .island-err { flex: 1 1 100%; color: var(--color-text-danger); }
+/* Voice settings and the QR code, on the account page. */
+.live-settings { display: flex; flex-direction: column; gap: var(--space-24); }
+.live-set-k { font-size: var(--font-text-xs-size); line-height: var(--font-text-xs-line-height);
+              font-weight: var(--font-weight-medium); color: var(--color-text-primary); }
+.live-set-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-16); }
+.live-set-text { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.live-set-row .switch { margin-top: var(--space-2); }
+.live-perm { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+.live-settings .hint[hidden], .live-perm .btn[hidden] { display: none; }
+/* A code scans best dark on light, so it keeps the light scheme in dark mode too. */
+.live-qr-code { color-scheme: light; width: 184px; padding: var(--space-8); border-radius: var(--border-radius-md);
+                background: var(--color-background-primary); color: var(--color-text-primary); }
+.live-qr-code svg { display: block; width: 100%; height: auto; }
+.live-qr-url { overflow-wrap: anywhere; }
+.acct-voice .live-settings { padding: var(--space-16) var(--space-24) var(--space-24); }
+.acct-voice .live-qr-code { flex: none; width: 136px; }
+@media (max-width: 639px) { .live-qr-row { display: none; } }
+/* On a phone a running session takes the whole screen: the chat on top, a big orb and the
+   controls at the bottom, clear of the notch and the home indicator. */
+@media (max-width: 639px) {
+  .live-page[data-live="true"] { position: fixed; inset: 0; z-index: 44; height: auto; min-height: 0;
+    background: var(--color-background-tertiary);
+    padding: calc(env(safe-area-inset-top) + var(--space-12)) calc(env(safe-area-inset-right) + var(--space-12))
+             calc(env(safe-area-inset-bottom) + var(--space-12)) calc(env(safe-area-inset-left) + var(--space-12)); }
+  .live-page[data-live="true"] .live-bar { flex-direction: column; flex-wrap: nowrap; align-items: center; text-align: center;
+                                           gap: var(--space-12); padding: var(--space-20) var(--space-16) var(--space-16); }
+  .live-page[data-live="true"] .live-bar .live-orb { width: 112px; height: 112px; }
+  .live-page[data-live="true"] .live-say { align-items: center; width: 100%; }
+  .live-page[data-live="true"] .live-say > p.live-hint { white-space: normal; }
+  .live-page[data-live="true"] .live-bar .live-controls { flex: none; justify-content: center; }
+}
+@media (max-width: 560px) { .live-chat .live-log li { max-width: 92%; } .island { max-width: 100%; } .island[data-expanded="true"] { max-width: none; } .island-beads:not(:empty) + .island-badge { display: none; } }
+
+/* Captions group by speaker: a run of lines from the same side shows the name once. */
+.live-chat .live-log li[data-kind="caller"] + li[data-kind="caller"] .who,
+.live-chat .live-log li[data-kind="assistant"] + li[data-kind="assistant"] .who { display: none; }
+.live-chat .live-log li[data-kind="caller"] + li[data-kind="caller"],
+.live-chat .live-log li[data-kind="assistant"] + li[data-kind="assistant"] { margin-top: var(--space-4); }
+
+/* Toggle used by the voice settings card (main's app.css has no design-system switch). */
+.acct-voice .switch { position: relative; display: inline-block; width: 36px; height: 20px; flex: none; padding: 0;
+                      border: 1px solid var(--rule-2); border-radius: 999px; background: var(--track); cursor: pointer; }
+.acct-voice .switch > i { position: absolute; top: 1.5px; left: 1.5px; width: 16px; height: 16px; border-radius: 50%;
+                          background: var(--panel); border: 1px solid var(--rule-2); transition: transform .15s; }
+.acct-voice .switch[aria-checked="true"] { background: var(--accent); border-color: transparent; }
+.acct-voice .switch[aria-checked="true"] > i { transform: translateX(16px); border-color: transparent; }

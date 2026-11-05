@@ -1,0 +1,1304 @@
+/* Operator control plane — the console's one stylesheet.
+
+   Every colour pair is written once, inside light-dark(). `color-scheme` is the only
+   thing the theme switch changes: unset means follow the OS, and data-theme on <html>
+   (stamped server-side from the cookie, so there is no flash) forces one side. */
+/* The neutrals are warm and nearly unsaturated. They used to carry the celadon cast the
+   brand green comes from, which tinted every surface and every line in the console — with
+   eight nav rows, a table and a card stack on screen at once that adds up to a green room.
+   The accent stays where it means something (--accent and its soft fill), and nowhere else.
+
+   The accent is named for its job, not its hue. It has been a pine, then an olive, and is
+   now a blue; a third rename would have followed a third colour, and the token would have
+   gone on describing whichever one it used to be.
+
+   Both blues are sampled from app.devin.ai, unaltered: #317cff is the only blue on its
+   light page (12 occurrences) and #49b0ff the only one on its dark. They are taken as
+   found. That is a decision with a cost, recorded rather than smoothed over: at 3.75:1
+   on the page ground the light one is under AA for text, which is where that product
+   uses it. --accent-soft has no counterpart there — a single blue is all they have — so
+   it is derived in their own idiom, the accent laid over the ground at 8% and 10%.
+
+   What could not be copied is the solid button: they have none, and white on either blue
+   reads 3.85:1 and 2.35:1. The label goes dark instead (see .btn.solid), which is 4.79:1
+   and 7.84:1 and leaves both sampled values untouched. */
+:root {
+  color-scheme: light dark;
+  /* One ground, and everything else laid over it. The rail and the page share it — the
+     hairline between them is the whole separation, which is why --panel-2 (a card) is the
+     ground again rather than a second surface. --panel stays for the things that genuinely
+     rise off it: a menu, the raised segment of a control. */
+  --bg:              light-dark(#fcfcfc, #141414);
+  --panel:           light-dark(#ffffff, #1e1e1e);
+  --panel-2:         light-dark(#fcfcfc, #141414);
+  /* The rail sits a step back from the page rather than level with it. Written out per
+     mode rather than mixed from the ink, because the direction is not symmetric: light
+     wants the rail darker than the page and dark wants it darker still, where a mix
+     would have lifted it. */
+  --rail-bg:         light-dark(#f3f3f3, #101010);
+  /* Rules and fills are ink at an alpha, never a grey of their own. A fixed grey can match
+     the surface it lands on and vanish — which is what happened when the card became the
+     same value as the row highlight sitting inside it. */
+  --rule:            light-dark(rgba(0,0,0,.06), rgba(255,255,255,.06));
+  --rule-2:          light-dark(rgba(0,0,0,.10), rgba(255,255,255,.10));
+  /* Text steps down by transparency, not by picking another colour: 100 / 78 / 56 on the
+     light side and 90 / 72 / 52 on the dark, the ratios sampled from the same source. */
+  --ink:             light-dark(#191919, #e8e8e8);
+  --ink-2:           light-dark(#4b4b4b, #bdbdbd);
+  --ink-3:           light-dark(#7d7d7d, #8e8e8e);
+  /* A fourth step, for a count beside the thing it counts — the number is context, not a
+     label, and at --ink-3 it competes with the word. Under AA on purpose: nothing that has
+     to be read on its own uses it. */
+  --ink-4:           light-dark(#a1a1a1, #696969);
+  --accent:          light-dark(#317cff, #49b0ff);
+  /* The accent over the ground at 8% / 10% — the fill they would have used if they had one. */
+  --accent-soft:     light-dark(#ecf2fc, #19242c);
+  /* The solid button's fill. Their token for it is bg-accent-neutral, and the name is the
+     point: the accent is blue, the button is not. #363636 is measured off their light
+     page. Their dark value could not be read — that product's theme is an in-app setting,
+     not prefers-color-scheme, so emulating the scheme changes nothing — and the dark side
+     here is the inverse their own naming implies (text-primary-inverse), a light fill
+     under a dark label. 12.08:1 and 15.04:1. */
+  --fill:            light-dark(#363636, #e8e8e8);
+  --fill-ink:        light-dark(#ffffff, #141414);
+  --fail:            light-dark(#9d3629, #d3796b);
+  --fail-soft:       light-dark(#f8e9e6, #2e1c19);
+  /* Off, not a hue. This was a sage #a9b4ab — greenish enough to read as a colour on a
+     page that has only one, and just under the threshold of a scan looking for green. */
+  --idle:            light-dark(#c8c8c8, #454545);
+  /* A segmented control's groove. Alpha, so it works on the page and inside a card
+     without a second value for each. */
+  --track:           light-dark(rgba(0,0,0,.04), rgba(255,255,255,.03));
+  /* A tint, not a colour: it darkens or lightens whatever is under it, so it cannot go
+     invisible against the surface it lands on the way a fixed --panel-2 did once the
+     card itself became --panel-2. */
+  --hover:           color-mix(in srgb, var(--ink) 5%, transparent);
+  /* One stack, in one place. There were three of these — with, without SF Mono, with and
+     without SFMono-Regular — so "the monospace font" resolved differently depending on
+     which rule won and which machine was reading it. */
+  --mono:            ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  /* The lift under a raised segment or a selected pill — --shadow is the drop under a menu,
+     and using that here floats a chip off the page. A colour, not a whole shadow:
+     light-dark() takes two colours, and a box-shadow written through it computes to `none`. */
+  --shadow-1-c:      light-dark(rgba(0,0,0,.06), rgba(0,0,0,.4));
+  /* A colour, not a whole shadow. light-dark() takes two <color> values; a box-shadow
+     written through it is invalid and computes to `none`, which is what every menu,
+     drawer, modal and toast below had been getting. The geometry lives at the call
+     sites, all of which want the same 0 14px 44px. The light tint was rgba(24,33,27),
+     a green left over from the olive palette; the shadow under a white sheet is
+     neutral now, like the rest of the page. */
+  --shadow-c:        light-dark(rgba(0,0,0,.16), rgba(0,0,0,.6));
+  /* The dim behind a dialog. .45 took the page to #8b8b8b — a crush, not a dim, and the
+     thing Devin does not do: its ground reads about #e8e8e8 with the page behind still
+     legible. .08 lands there exactly. The modal is then carried by its own border and
+     shadow rather than by the fall of the ground: white on #e8e8e8 is 1.23:1, which is a
+     soft edge on purpose.
+     The dark value is nearly arbitrary and stays where it was: over a #141414 page,
+     everything from .35 to .60 moves the modal's separation only 1.17 -> 1.20, because
+     there is nothing left to darken. An alpha-black scrim only does work on a light page.
+     Two colours through light-dark() is what it is for — the --shadow defect was a whole
+     box-shadow, lengths and all, going through it. */
+  --scrim:           light-dark(rgba(0,0,0,.08), rgba(0,0,0,.45));
+  /* The accent, dark enough to be READ on --accent-soft. --accent itself is 3.42:1 there,
+     under the 4.5 a 12px label owes; this pair measures 5.96 light and 6.21 dark. Only for
+     ink sitting on the tint — a border, a focus ring or a fill still takes --accent. */
+  --accent-ink:      light-dark(#1d4ed8, #60a5fa);
+
+  /* The speaker ramp — Devin's own chart-legend hues (Tailwind's 600 step), and its 400s
+     on dark where a 600 sits too close to the panel. These are DATA colours; the palette's
+     one-accent rule is about chrome, and a legend that has to tell four people apart needs
+     four hues to do it with.
+
+     They are only ever a SWATCH, never text, and that is the whole point. Measured on
+     #ffffff, the ramp runs 2.94:1 to 5.17:1 — most of it cannot carry body text at 4.5:1,
+     and the hash it replaces was worse: hsl(h 55% 42%) fixes HSL *lightness*, which is not
+     luminance, so the same "42%" gave 6.74:1 on the purple it happened to pick and 2.50:1
+     on the olive. Speaker names were being drawn in both.
+
+     --sp-3 is the 700 step, not Devin's 600 (#ca8a04): that one lands at 2.94:1 against
+     white, six hundredths under the 3:1 a legend swatch owes, and it is the only step that
+     misses. The rest are Devin's exactly. */
+  --sp-1:            light-dark(#2563eb, #60a5fa);
+  --sp-2:            light-dark(#16a34a, #4ade80);
+  --sp-3:            light-dark(#a16207, #facc15);
+  --sp-4:            light-dark(#ea580c, #fb923c);
+  --sp-5:            light-dark(#dc2626, #f87171);
+  /* Five was not enough. transcribe.py records that diarization on a TWO-party call
+     yields four speaker ids, so five is a ceiling a real recording reaches, and past it
+     the ramp wrapped — two people wearing one colour in a key whose whole job is telling
+     them apart. Eight covers the over-split case with room; past eight the swatch goes
+     neutral rather than repeating (see palette() in library.html). All three clear the
+     3:1 a swatch owes: 5.70 / 3.74 / 4.60 light, 6.13 / 8.96 / 6.29 dark. */
+  --sp-6:            light-dark(#7c3aed, #a78bfa);
+  --sp-7:            light-dark(#0d9488, #2dd4bf);
+  --sp-8:            light-dark(#db2777, #f472b6);
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"]  { color-scheme: dark; }
+
+* { box-sizing: border-box; }
+/* The gutter is reserved whether or not the page is long enough to need it. Without
+   this, a scrolling page loses 15px of viewport and its centred column lands 7px left
+   of the same column on a page that happens to fit — which is why the content area
+   looked like it changed size from page to page when the measure never did. */
+html { scrollbar-gutter: stable; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+       font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+             "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+       -webkit-font-smoothing: antialiased; }
+a { color: inherit; }
+/* Was monospace. Everything here that is READ — a timestamp, a count, an identifier in a
+   table — is now the page's own face; tabular-nums buys the column alignment that was the
+   real reason for a second family. Monospace is left only where a value is TRANSCRIBED:
+   a secret, a URL, a regex, an RRULE, a code block. */
+.mono { font-size: 12px; font-variant-numeric: tabular-nums; }
+/* Micro-label. No letter-spacing or uppercase: those are Latin devices that just push
+   Han glyphs apart, and this console is bilingual. */
+.lb { font-size: 12px; color: var(--ink-3); font-weight: 500; }
+
+/* ---------- sidebar (the rail) ----------
+   Three fixed zones: identity, scrolling nav, footer. Hover and the current page share one
+   background on purpose — weight, not colour, marks where you are, so the two never have to
+   be told apart by hue on a screen that renders greens poorly. */
+:root { --rail-w: 240px; --rail-hd: 56px;
+        /* One step DOWN from --bg, not up: the rail is the page surface now, so a highlight
+           has to darken to be seen. Same distance Tailscale puts between its rail and its
+           hover (#f7f5f4 -> #eeebea). */
+        --rail-hover: light-dark(rgba(0,0,0,.06), rgba(255,255,255,.05));
+        /* Deliberately the same value, named separately so the two can be pulled apart
+           without hunting for which rules meant "hovered" and which meant "here". */
+        --rail-on:    light-dark(rgba(0,0,0,.06), rgba(255,255,255,.05)); }
+
+/* Intrinsic width/height on the svg, so a flex parent has a ratio to size it from — a
+   viewBox-only svg is zero-width in WebKit. CSS height wins over the attributes. */
+/* The mark is ink, not accent. The accent points at things you can act on — a link, a
+   status, the step you are on — and a logo is none of those; tinting it spends the one
+   colour on the one element that never needed pointing at. */
+.logo-mark { display: block; width: auto; flex: none; color: var(--ink); }
+.mark { width: 18px; height: 18px; flex: none; color: var(--ink); display: block; }
+
+/* The rail shares the page surface rather than being a white panel on it: white is what the
+   content card is made of, and having both be white left the border doing all the work of
+   telling them apart. */
+.rail { position: fixed; left: 0; top: 0; z-index: 46; width: var(--rail-w); height: 100dvh;
+        display: flex; flex-direction: column;
+        background: var(--rail-bg); border-right: 1px solid var(--rule); }
+
+.rail-hd { height: var(--rail-hd); flex: none; padding: 0 10px; display: flex;
+           align-items: center; border-bottom: 1px solid var(--rule); }
+.rail-hd .slot { flex: 1; min-width: 0; position: relative; }
+/* Identity is a label, not a control: no hover, no caret. The menu opens from the footer. */
+.rail-id { display: flex; align-items: center; width: 100%; min-width: 0; padding: 6px 8px; }
+.rail-id .mark { margin-right: 12px; }
+.rail-id .who { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; overflow: hidden;
+                text-overflow: ellipsis; white-space: nowrap; padding-right: 52px; }
+/* Sits on the same step as hover, with no border of its own — Tailscale's badge border and
+   fill are one value, which is what keeps it reading as a label rather than a control.
+   Qualified with .tag because that class is defined further down and would otherwise win
+   the fill back on equal specificity. */
+.tag.plan-badge { position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+                  pointer-events: none; font-size: 11.5px; padding: 1px 8px; font-weight: 500;
+                  background: var(--rail-on); color: var(--ink-2); border-color: transparent; }
+
+/* min-height:0 is load-bearing: a flex child defaults to min-height:auto and refuses to
+   shrink below its content, so without it overflow-y never engages and a long nav pushes
+   the footer off the bottom of the viewport. */
+.rail-mid { flex: 1; min-height: 0; overflow-y: auto; padding: 6px;
+            display: flex; flex-direction: column; }
+.rail-nav { display: flex; flex-direction: column; gap: 2px; }
+
+/* Full ink, not the muted tone. A nav label is the primary text of the row it sits in, and
+   greying the whole list to make the current item stand out costs every other item its
+   legibility — Tailscale keeps every row at text-base and lets background and weight carry
+   the state. Hover therefore changes only the background: there is nothing left to darken. */
+/* 14/20 in a 32px row, which is Tailscale's own arithmetic: their row measures 32 with
+   py-1.5, so the line box is 32 - 12 = 20, and 14/20 is the size that fills it. The rail
+   was already 14px; what made it read a size too large was a line-height nobody set —
+   inheriting the page's 1.6 gave 22.4 and a 34.4px row. The font was never the problem. */
+.rail-lnk, .nav-sec-btn { display: flex; align-items: center; gap: 8px; width: 100%;
+        padding: 6px 8px; border-radius: 6px; text-decoration: none; text-align: left;
+        border: none; background: transparent; font: inherit; font-size: 14px;
+        line-height: 20px; color: var(--ink); cursor: pointer; }
+.rail-lnk:hover, .nav-sec-btn:hover { background: var(--rail-hover); }
+/* 16px, Tailscale's 1rem. The label still starts at 32 (8 padding + 16 icon + 8 gap),
+   which is the indent the children are aligned to. */
+.rail-lnk > .ico, .nav-sec-btn > .ico { width: 16px; height: 16px; flex: none; }
+.nav-sec-btn { transition: transform .1s; }
+.nav-sec-btn:active { transform: scale(.98); }
+.nav-sec-btn .lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+                    white-space: nowrap; }
+
+/* One chevron that rotates — not two icons swapped. The muted tone rather than the lightest:
+   it is the only thing saying the group opens, so it has to hold up beside full-ink text. */
+.chv-sec { width: 16px; height: 16px; flex: none; color: var(--ink-2);
+           transition: transform .2s ease-out; }
+.nav-sec[data-state="open"] > .nav-sec-btn .chv-sec { transform: rotate(90deg); }
+
+/* 0fr -> 1fr animates height without anyone having to measure the content first. */
+.nav-sec-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .2s ease-out; }
+.nav-sec[data-state="open"] > .nav-sec-body { grid-template-rows: 1fr; }
+.nav-sec-items { position: relative; overflow: hidden; display: flex;
+                 flex-direction: column; gap: 2px; }
+/* The children hang off a 1px guide and the current one puts a mark on it — Tailscale's
+   arrangement. 16px is the centre of the group's own 16px icon (8px of row padding + half
+   the icon), so the line drops out of the middle of the thing whose children these are. */
+.nav-sec-items::before { content: ""; position: absolute; left: 16px; top: 3px; bottom: 3px;
+                         width: 1px; background: var(--rule-2); }
+/* --ink-2, not --ink. Against the rail's ground --ink is 15.84:1 in light and 15.53:1 in
+   dark — a 3px bar at full text contrast reads as an alarm rather than a position. --ink-2
+   is 7.86:1 and 10.13:1: still far above the 3:1 a graphic needs to be legible, and quiet
+   enough to be the marker it is. */
+.rail-sub.on::before { content: ""; position: absolute; left: 15px; top: 50%;
+                       transform: translateY(-50%); width: 3px; height: 16px;
+                       border-radius: 2px; background: var(--ink-2); }
+.nav-sec[data-state="open"] > .nav-sec-body .nav-sec-items { padding-top: 2px; }
+
+/* Children carry no icon; the 32px indent is what places them under the group. */
+.rail-sub { position: relative; display: flex; align-items: center;
+            padding: 6px 8px 6px 32px; border-radius: 6px; text-decoration: none;
+            font-size: 14px; line-height: 20px; color: var(--ink); transition: transform .1s; }
+.rail-sub:hover { background: var(--rail-hover); }
+.rail-sub:active { transform: scale(.98); }
+/* Weight alone separates the current page from a hovered one — same background, same ink.
+   500, not 600: at this size the heavier step reads as a different typeface, not a state. */
+.rail-sub.on, .rail-sub.on:hover { background: var(--rail-on); font-weight: 500; }
+
+.rail-ft { flex: none; padding: 10px; border-top: 1px solid var(--rule);
+           display: flex; align-items: center; justify-content: space-between; }
+
+/* ---------- mobile bar (under 1024px) ---------- */
+.mtop { display: none; position: fixed; top: 0; left: 0; right: 0; z-index: 20;
+        height: var(--rail-hd); align-items: center; gap: 2px; padding: 0 10px;
+        background: var(--rail-bg); border-bottom: 1px solid var(--rule); }
+/* Padding out then margin back: the tap target is 32px+ while the glyph still lines up
+   with the rail content below it. */
+.ham { padding: 10px; margin-left: -10px; border: none; background: transparent;
+       color: var(--ink); cursor: pointer; flex: none; }
+.ham > span { width: 32px; height: 32px; border-radius: 6px; display: grid; place-items: center; }
+.ham:hover > span, .ham:active > span { background: var(--rail-hover); }
+.ham .ico { width: 20px; height: 20px; display: block; }
+.mbrand { display: flex; align-items: center; min-width: 0; text-decoration: none;
+          font-size: 14px; font-weight: 600; }
+.mbrand .mark { margin-right: 12px; }
+.mbrand .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The page keeps the ground; the rail steps back from it (--rail-bg). --panel is left to
+   the things that actually rise off either: a menu, the raised segment of a control. */
+.main { margin-left: var(--rail-w); min-width: 0; background: var(--bg);
+        min-height: 100dvh; }
+/* Never wider than 1200, never narrower than 880, and 72vw in between, so a wide screen
+   gives the column air instead of longer lines. The vw term is what does the work at the
+   sizes this console is actually used at: at 1245 it is 896 inside a 957 usable area, a
+   55px gutter. The sampled 50vw/800 left 103px a side there, which reads as the page
+   running out rather than as a margin. max-width cannot force overflow, so the 880 floor
+   simply means "fill" once the viewport is too narrow to honour it. */
+.wrap { padding: 16px 16px 64px; --col-max: min(1200px, max(72vw, 880px)); }
+.wrap > * { max-width: var(--col-max); margin-left: auto; margin-right: auto; }
+/* ...except the fixed ones. max-width applies to a fixed box too, so a scrim written as a
+   child of .wrap was being capped at the reading column and centred inside it — dimming a
+   897px strip and leaving the page visible on both sides of it. */
+.wrap > .overlay, .wrap > .drawer { max-width: none; margin-left: 0; margin-right: 0; }
+@media (min-width: 640px) { .wrap { padding: 32px 24px 72px; } }
+
+/* 18/500, not 30/600. A page title here names the page — it is read once, on the way to
+   the thing below it — and at display size it was competing with the content for the eye
+   every time. The lede under it drops to match. */
+/* The scale, taken off Devin's own markup: 17/500 for a page's name, 14/500 for a section
+   heading, 13 for everything inside one — a row's title, its second line, a control, a
+   lede. Three sizes, not the twenty this file had grown. */
+h1 { font-size: 17px; font-weight: 500; letter-spacing: -.01em; margin: 0; line-height: 1.35; }
+h2 { font-size: 14px; font-weight: 500; margin: 0; letter-spacing: -.01em; }
+.lede { color: var(--ink-3); font-size: 13px; margin: 4px 0 0; max-width: 62ch; }
+.pagehead { margin-bottom: 16px; }
+.pagehead .row { display: flex; align-items: flex-end; gap: 18px; }
+.pagehead .row .act { margin-left: auto; flex: none; }
+.eyebrow { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
+
+/* ---------- controls ---------- */
+/* Devin's own control geometry, taken off the button in their automations toolbar:
+   h-[28px] px-[10px] rounded-[6px] text-13 font-medium gap-[4px]. 18px of line plus
+   4px of padding a side plus the border is exactly 28. Ours was 14px/550 at 8px 15px
+   and radius 9, which came out 37.6 tall — next to a 28px filter pill in the same row
+   the two did not read as the same family. */
+.btn { font: inherit; font-size: 13px; font-weight: 500; border-radius: 6px; cursor: pointer;
+       padding: 4px 10px; border: 1px solid var(--rule-2); background: var(--panel); color: var(--ink);
+       display: inline-flex; align-items: center; gap: 4px; line-height: 18px; text-decoration: none; }
+.btn:hover:not(:disabled) { border-color: var(--ink-3); }
+.btn:disabled { opacity: .5; cursor: default; }
+/* Neutral, not accent — the accent is for links. Their primary button is the same shape:
+   a near-black fill under a white label, with the blue kept for text. */
+.btn.solid { background: var(--fill); color: var(--fill-ink); border-color: var(--fill); }
+.btn.solid:hover:not(:disabled) { filter: brightness(.92); }
+.btn.sm { padding: 2px 8px; }
+.btn.quiet { border-color: transparent; color: var(--ink-2); }
+.btn.quiet:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
+.btn.danger:hover:not(:disabled) { border-color: var(--fail); color: var(--fail); }
+.btn.ok { background: var(--fill); border-color: var(--fill); color: var(--fill-ink); }
+.btn.no { background: transparent; border-color: var(--fail); color: var(--fail); }
+/* font: inherit, like .btn and .inp already had. Without it a <button> keeps the UA's own
+   face, so every × this class renders — the drawer's close, a condition's delete — came out
+   in Arial while the page around it did not. */
+.iconbtn { font: inherit; width: 32px; height: 32px; display: grid; place-items: center;
+           border-radius: 8px; border: 1px solid var(--rule); background: transparent;
+           color: var(--ink-2); cursor: pointer; padding: 0; font-size: 12px;
+           font-weight: 700; text-decoration: none; }
+.iconbtn:hover { color: var(--ink); }
+.iconbtn svg { width: 16px; height: 16px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.inp { font: inherit; font-size: 14px; padding: 8px 12px; border: 1px solid var(--rule-2);
+       border-radius: 9px; background: var(--panel); color: var(--ink); width: 100%; }
+.inp:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.inp::placeholder { color: var(--ink-3); }
+textarea.inp { resize: vertical; line-height: 1.6; }
+select.inp { cursor: pointer; }
+/* A groove with the selected segment sitting on top of it, rather than a bordered strip cut
+   into cells. The dividers go with it: once one segment is raised, nothing needs separating. */
+.langtoggle { display: inline-flex; gap: 2px; padding: 2px; border-radius: 999px;
+              background: var(--track); }
+.langtoggle a { font-size: 12px; font-weight: 600; padding: 4px 11px; text-decoration: none;
+                color: var(--ink-3); border: 1px solid transparent; border-radius: 999px; }
+.langtoggle a.on { background: var(--panel); border-color: var(--rule); color: var(--ink); }
+/* The theme variant is buttons, and app.js only ever updates aria-checked on them — style
+   from that rather than a class, so the selected segment cannot drift from the live state. */
+.langtoggle button { font: inherit; border: 1px solid transparent; border-radius: 999px;
+                     background: transparent; cursor: pointer; padding: 4px 9px;
+                     color: var(--ink-3); display: grid; place-items: center; }
+.langtoggle button .ico16 { width: 15px; height: 15px; display: block; }
+.langtoggle button[aria-checked="true"] { background: var(--panel); border-color: var(--rule);
+                                          color: var(--ink); }
+
+/* ---------- account entry ----------
+   Shape is the fastest cue: round is a person, square is a function. The avatar must
+   never read as one more icon button next to it. */
+.acct { position: relative; flex: 1; min-width: 0; }
+/* The row is the target, the full width of the footer: this is the corner the pointer
+   travels to most and it used to be a 32px circle in it. `font: inherit` leads, because a
+   button does not inherit type and the shorthand would otherwise reset the sizes below. */
+.acct-btn { font: inherit; display: flex; align-items: center; gap: 9px; width: 100%;
+            min-width: 0; padding: 6px 8px; border: none; border-radius: 8px;
+            background: transparent; cursor: pointer; text-align: left; }
+.acct-btn:hover, .acct-btn[aria-expanded="true"] { background: var(--rail-hover); }
+.av { width: 28px; height: 28px; border-radius: 50%; background: var(--fill); color: var(--fill-ink);
+      display: grid; place-items: center; font-size: 12.5px; font-weight: 700; flex: none; }
+/* The dot belongs to the avatar, not to the row — on a full-width button its old top-right
+   corner is most of the rail away from the face it is about. */
+.avwrap { position: relative; flex: none; display: block; }
+/* min-width: 0 or the flex item refuses to shrink and the ellipsis never appears. */
+.acct-txt { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.3; }
+.acct-nm { font-size: 13px; font-weight: 600; color: var(--ink); }
+.acct-sub { font-size: 12px; color: var(--ink-3); }
+.acct-nm, .acct-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Only when there is genuinely something to do: no channel linked, or still on the seeded password. */
+.acct-btn .nag { position: absolute; top: -1px; right: -1px; width: 9px; height: 9px;
+                 border-radius: 50%; background: var(--accent); border: 2px solid var(--panel); }
+/* Opens upward, and its bottom edge lands exactly on the footer's border: the row's top
+   sits 11px below that line (10px padding + the 1px border itself). It matches the width
+   of the row that opens it, which is the footer's full width, so the menu never hangs over
+   the page behind it and there is no second copy of the rail's width to keep in step. */
+.acct-menu { position: absolute; left: 0; bottom: calc(100% + 11px); width: 100%; z-index: 50;
+             background: var(--panel); border: 1px solid var(--rule); border-radius: 10px;
+             box-shadow: 0 14px 44px var(--shadow-c); padding: 4px; }
+.acct-menu[hidden] { display: none; }
+/* Holds the role alone now that the trigger carries the name — .am-nm went with it. */
+.am-id { padding: 8px 10px; }
+.am-id .am-sub { font-size: 12px; color: var(--ink-3); }
+.am-sep { height: 1px; background: var(--rule); margin: 4px 0; }
+/* `font: inherit` resets font-size, so it has to come first — with the order reversed the
+   13.5px below it never applied and every row silently rendered at the inherited 15px. */
+.am-row { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 7px;
+          font: inherit; font-size: 13px; color: var(--ink); text-decoration: none;
+          width: 100%; border: none; background: transparent; cursor: pointer; text-align: left; }
+.am-row:hover { background: var(--hover); }
+.am-row .rt { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
+/* The label gives way before the state does: a truncated label still reads, a tag broken
+   mid-word does not. Both refuse to wrap — this menu is 220px and every row is one line. */
+.am-row > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis;
+                             white-space: nowrap; }
+/* A tag's own line-height is set for body copy and stands 3px taller than a text row, which
+   is enough to make one row in a short list look misaligned. Tighten it here only. */
+.am-row .tag { line-height: 1.35; }
+.am-row.quiet, .am-row.quiet:hover { cursor: default; background: transparent; }
+.am-row.out { color: var(--ink-2); }
+.am-row.out:hover { color: var(--fail); }
+.am-note { font-size: 12px; color: var(--ink-3); padding: 0 10px 8px; line-height: 1.5; }
+/* Marks a row that leads somewhere; rows that merely navigate get no arrow. */
+.chv-r { width: 15px; height: 15px; margin-left: auto; flex: none; color: var(--ink-3); }
+
+/* Submenus (appearance, language). Named -subwrap, not -sub: `.am-sub` is already the role
+   line under the email, and sharing the name would hand these rows its 12px. */
+.am-subwrap { position: relative; }
+/* 210px is what the longest label needs on one line: "Use system setting" measures 120px
+   at 13.5px, plus 75px of row (icon + check + gaps + padding) and 10px of menu chrome.
+   nowrap is the guard — a longer translation would otherwise wrap silently rather than
+   overflow visibly, and a two-line row next to two one-line rows reads as a mistake. */
+.am-submenu { position: absolute; left: calc(100% + 4px); top: -4px; width: 210px; z-index: 51;
+              background: var(--panel); border: 1px solid var(--rule); border-radius: 10px;
+              box-shadow: 0 14px 44px var(--shadow-c); padding: 4px; }
+.am-submenu[hidden] { display: none; }
+.am-submenu.narrow { width: 150px; }
+.am-radio { display: flex; align-items: center; gap: 12px; width: 100%; padding: 7px 10px;
+            border-radius: 7px; border: none; background: transparent; font: inherit;
+            font-size: 13px; color: var(--ink); text-decoration: none; cursor: pointer;
+            text-align: left; white-space: nowrap; }
+.am-radio:hover { background: var(--hover); }
+.am-radio .ico16 { width: 16px; height: 16px; flex: none; color: var(--ink-2); }
+.am-radio .ck { width: 15px; height: 15px; margin-left: auto; flex: none; color: var(--accent); }
+.am-radio[aria-checked="false"] .ck { visibility: hidden; }
+.chv-r { transition: transform .2s ease-out; }
+
+/* Phones open the submenu downward, in place. The flyout needs 454px to its right (240
+   rail + 4 gap + 210 menu) before it clears the screen edge; below that it would open into
+   nothing. 560px keeps every phone inline and leaves the smallest tablet its flyout with
+   room to spare. Inline, the chevron rotates like the nav sections do — same gesture, same
+   feedback — and the panel drops its own border so it reads as part of the row above it. */
+@media (max-width: 560px) {
+  .am-submenu, .am-submenu.narrow {
+    position: static; width: auto; padding: 2px 0 4px;
+    background: transparent; border: none; box-shadow: none;
+  }
+  .am-radio { padding-left: 22px; }
+  .am-subwrap > .am-row[aria-expanded="true"] .chv-r { transform: rotate(90deg); }
+  /* Same rotation from first paint, before JS has set aria-expanded — inline only, since
+     on wider screens this chevron points at a flyout and never turns. */
+  html[data-rail-resume="language"] .am-subwrap[data-sub="language"] > .am-row .chv-r {
+    transform: rotate(90deg);
+  }
+}
+
+/* ---------- onboarding checklist ---------- */
+/* .card is declared further down and wins the fill on equal specificity, so this has
+   silently rendered as a plain card since it was written. Qualified so it does not. */
+/* No longer a coloured card. What made it worth noticing was never the yellow — it is the
+   count in its own heading, which is the same device the checklist in the product this
+   palette comes from uses. */
+.card.ob { margin-bottom: 22px; }
+/* Devin's "Get started": the name, how many are done, and a bar — one row. Ours put the
+   count inside the sentence ("Finish setup before Ola starts working: 3 left"), which is a
+   title and a status doing each other's job.
+   The row lives OUTSIDE the card, in a .sect, the way permissions' headings do: the name of
+   the thing sits above the box, and the box holds only what it is set to. */
+.obprog { font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.obbar { width: 64px; height: 6px; border-radius: 999px; background: var(--hover);
+         overflow: hidden; flex: none; }
+.obbar i { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+/* 4px, and the row's own 8/12 inside it — the box model .tbl-body and .tbl-row already
+   use, so a hovered step is inset from the card by the same 4px on all four sides. It was
+   `6px 20px 14px` against a row with `padding: 10px 8px; margin: 0 -8px`, which put the
+   wash 12px from the card's sides but 6px from its top: the same box, two insets. */
+.obs { display: flex; flex-direction: column; gap: 2px; padding: 4px; }
+/* One line per step, and only that: a circle, a name, a chevron. Devin's carries no
+   description at all, and neither does this now — the step's own page explains it, which is
+   where the reader is going anyway. The whole row is the link; three stacked buttons all
+   reading "Open setup" said one word three times, and a row that is its own control is what
+   .tbl-row already does elsewhere. */
+.obstep { display: flex; gap: 12px; align-items: center; padding: 8px 12px;
+          border-radius: 6px; color: inherit; text-decoration: none; }
+/* No rules between the steps. A divider separates things that would otherwise run
+   together; five rows of one line each, every one led by a circle in the same column, are
+   already a list. Devin's draws none either. */
+a.obstep:hover { background: var(--hover); }
+/* Empty until it is done. It used to carry the step's number, so with two ticks in the
+   column it read 1, 2, ✓, 4, ✓ — a sequence with holes, implying an order the ticks
+   contradict. And .now was filled with the accent exactly as .ok is, so "the step you are
+   on" and "a step you finished" were the same mark. Nothing marks the current step now —
+   Devin does not mark one either; the list is what is left to do, in order. */
+.obstep .n { width: 18px; height: 18px; border-radius: 50%; flex: none; display: grid;
+             place-items: center; border: 1.5px solid var(--rule-2); }
+/* A mark, not a label, so 3:1 is the bar — but white on the dark-mode blue is 2.35:1,
+   under even that, so the tick goes dark there. */
+.obstep.ok .n { background: var(--accent); color: light-dark(#fff, #141414);
+                border-color: var(--accent); }
+.obstep .n .ckn { width: 11px; height: 11px; display: block; }
+/* 13/500, the size .tbl-row .nm uses for the name of a row. At 14 a step read as loud as
+   the "Get started" heading above it, which is 14 too — an item cannot be the same size as
+   the heading that names the list. */
+.obstep .ct { flex: 1; min-width: 0; font-size: 13px; font-weight: 500; }
+.obstep.ok .ct { color: var(--ink-3); }
+.obstep .obchev { width: 16px; height: 16px; flex: none; color: var(--ink-3); }
+
+/* Devin's callout: a variant mark, the title beside it, the detail under it, and the verb —
+   when there is one — as a button off to the right. Ours had the action AS the heading, a
+   bold accent link, and no mark at all: the box told you what to do before it told you what
+   had happened, and nothing about it said which of the three states it was in.
+   px-4 py-3 and gap-3 are Devin's own. The row only splits side-by-side at the width where
+   a button can sit beside the text without crushing it. */
+.banner { background: var(--panel); border: 1px solid var(--rule);
+          border-left-color: var(--accent); border-left-width: 3px;
+          border-radius: 10px; padding: 12px 16px; margin-bottom: 18px;
+          display: flex; flex-direction: column; gap: 12px; }
+.banner .bmain { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1; }
+.banner .bhd { display: flex; align-items: center; gap: 6px; }
+.banner .bico { width: 18px; height: 18px; flex: none; display: block; color: var(--accent); }
+/* 14/500, the scale's section heading. It was 15/650 — one of the sizes nobody chose,
+   left over from before the type pass. The title reads against the body because it holds
+   --ink while the body drops to --ink-2, not because it is heavier. */
+.banner h3 { margin: 0; font-size: 14px; font-weight: 500; letter-spacing: -.01em; }
+.banner p { margin: 0; font-size: 13px; color: var(--ink-2); line-height: 1.6; max-width: 62ch; }
+.banner .bact { flex: none; }
+/* .bad, not .err: `.err` in this file is the form's error LINE (--fail text, 13px, a
+   min-height that reserves its row), and putting it on the container handed all three to
+   the banner — the title came out red at the form's size. Fourth collision of this kind
+   recorded in the alignment note. Only the mark and the edge carry the variant; the title
+   stays --ink, which is both Devin's answer and the one that keeps its contrast. */
+.banner.bad { border-left-color: var(--fail); }
+.banner.bad .bico { color: var(--fail); }
+@media (min-width: 1024px) {
+  .banner { flex-direction: row; align-items: center; justify-content: space-between; }
+}
+
+.tag, .pill { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600;
+       padding: 2px 9px; border-radius: 999px; background: var(--panel-2); color: var(--ink-2);
+       border: 1px solid var(--rule); white-space: nowrap; }
+.tag.live { background: var(--panel-2); color: var(--ink-2); border-color: var(--rule-2); }
+.tag.attn { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent); }
+.tag.attn::before { content: ""; width: 9px; height: 9px; flex: none;
+  background: currentColor; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.tag.fail, .pill.bad { background: var(--fail-soft); color: var(--fail); border-color: transparent; }
+.spin { width: 12px; height: 12px; border-radius: 50%; display: inline-block; flex: none;
+        border: 2px solid var(--accent-soft); border-top-color: var(--accent);
+        animation: rot .8s linear infinite; }
+@keyframes rot { to { transform: rotate(360deg) } }
+@keyframes pulse { 0%,100% { opacity: 1 } 50% { opacity: .35 } }
+
+/* A section inside the content sheet, not another sheet on top of one: --panel-2 rather
+   than --panel, or the fill matches the card it sits in and the border does all the work. */
+.card { background: var(--panel-2); border: 1px solid var(--rule); border-radius: 10px; }
+.card + .card { margin-top: 14px; }
+.card > header { display: flex; align-items: center; gap: 12px; padding: 16px 20px 14px; }
+.card > header .right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+/* Block-level, so the reading column's auto margins can centre it — an inline-flex box
+   ignores them and sits flush left, half a column out of step with everything above it. */
+.chipbar { display: flex; gap: 2px; flex-wrap: wrap; }
+/* A section heading: the name of the thing sits OUTSIDE the card, and the card holds only
+   what it is set to. A heading inside a card competes with the card's own first row for
+   the top of the box, and two adjacent cards then read as one continuous stack. */
+/* Longhands, not the shorthand: `.wrap > *` centres a block with margin-left/right: auto,
+   and `margin: 26px 0 12px` would reset those to 0. On a page whose sections are direct
+   children of .wrap — permissions is one — the heading then sat 5px left of the card it
+   names, while the card stayed centred. */
+.sect { margin-top: 26px; margin-bottom: 12px;
+        display: flex; align-items: flex-start; gap: 12px; }
+.sect h2 { font-size: 14px; margin: 0; }
+.sect p { font-size: 12.5px; color: var(--ink-3); margin: 3px 0 0; }
+/* Laid out like `.card > header .right`, its opposite number: once a heading moved out of
+   its card, whatever sits on its right is a group (a count and a bar) rather than the one
+   label this rule was written for. */
+.sect .right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+
+/* ── The list table ──────────────────────────────────────────────────────────────────
+   A card holding a header rule over a body that insets its rows, so each row is a
+   rounded block and the gap between blocks does the separating instead of a drawn line.
+   4px of body padding plus 12px of row padding is the head's 16px, which is what keeps a
+   column under the name that labels it.
+
+   Columns belong to the caller: a page puts one grid-template-columns (and its own gap)
+   on a class applied to BOTH the head and the rows, so the two grids cannot drift apart.
+
+   tbl-*, not row/rows: both names are already taken in this file — `.pagehead .row`, and
+   the older full-bleed list that integrations and skills still use. */
+.tbl { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; }
+.tbl-head { display: grid; padding: 8px 16px; font-size: 12px; font-weight: 500;
+            line-height: 16px; color: var(--ink-3);
+            border-bottom: 1px solid var(--rule); }
+.tbl-body { display: flex; flex-direction: column; gap: 2px; padding: 4px; }
+.tbl-row { display: grid; align-items: center; width: 100%; padding: 8px 12px;
+           border-radius: 6px; border: 0; background: none; color: inherit;
+           font: inherit; text-align: left; }
+a.tbl-row, button.tbl-row { cursor: pointer; text-decoration: none; }
+.tbl-row:hover { background: var(--hover); }
+/* The lead cell: a kind icon, then a name over the line that qualifies it. It began in
+   automations and is the same cell the library's files want, so it lives with the figure
+   it belongs to rather than being copied into a second page's <style>.
+   16px in an 18px box, so a row with an icon and a row without one sit on the same
+   baseline. */
+.tbl-row .lead { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.tbl-row .icobox { display: flex; height: 18px; align-items: center; flex: none; }
+.tbl-row .tico { width: 16px; height: 16px; flex: none; color: var(--ink); display: block; }
+/* Both are spans, and the margin-top below only ever did anything once they stopped
+   being inline: the name and the line under it used to run together into one string. */
+.tbl-row .who { display: flex; flex-direction: column; min-width: 0; }
+/* 18px of line, because .icobox is an 18px box top-aligned beside it — Devin's h-[18px].
+   Inheriting 1.6 made this line 23.2px while the icon box stayed 18, and two boxes that
+   start at the same top but differ in height do not share a centre: the icon rode 2.6px
+   high above the name it belongs to. */
+.tbl-row .nm { font-weight: 500; font-size: 13px; line-height: 18px; }
+.tbl-row .wh { font-size: 13px; color: var(--ink-3); margin-top: 2px;
+               overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The quiet cell on the right — a date, a count, whatever the row is last asked about. */
+/* Tabular figures so the column has ONE width: with proportional digits the same
+   stamp measured 108 on one row and 111 on the next, which is a column that cannot
+   be sized. min-width/overflow because nowrap + a fixed track is exactly the pair
+   that paints outside the card instead of clipping. */
+.tbl-row .rt { font-size: 12.5px; color: var(--ink-3); white-space: nowrap;
+               font-variant-numeric: tabular-nums;
+               min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tbl-row .schedule-warning { align-self: flex-start; max-width: 100%; margin-top: 4px;
+                             white-space: normal; text-align: left; }
+
+/* Devin's tab, off its own markup: h-[28px], text-13, font-medium, rounded-[6px], px-2,
+   and the tabs 2px apart. What matters is where it puts the state — in the INK, not in a
+   box. Its active tab and its hovered tab share one tint (bg-tint-secondary); what tells
+   them apart is text-text-primary against text-text-secondary. So the fill is allowed to
+   be almost nothing, because it was never the thing doing the work.
+
+   This replaces a 999px pill whose selected state was a raised hairline card. That was two
+   devices — a border and a lift — for one bit of state, and both were louder than the
+   filter they marked. The note above about the fill carrying "almost none of it" was read
+   off the fill alone; the ink step is the other half and it is what makes this legible.
+
+   Weight does NOT change on selection: at 13px a 500->550 step is a reflow of the label
+   under the pointer for a difference nobody can name. Devin keeps font-medium on both. */
+.chip { font: inherit; font-size: 13px; font-weight: 500; padding: 4px 7px;
+        border-radius: 6px; line-height: 18px;
+        border: 1px solid transparent; background: transparent; color: var(--ink-3);
+        cursor: pointer; text-decoration: none; }
+/* The tint is the same on both, so a disabled chip lighting up under the pointer would
+   read as the selected one — it could be told apart by its border before this. */
+.chip:hover:not(:disabled) { background: var(--hover); }
+.chip.on { background: var(--hover); color: var(--ink); }
+.chip:disabled { opacity: .5; cursor: default; }
+/* The count is context for the filter it sits in, not a label of its own — a step below
+   the secondary text beside it, 6px off the word (Devin's gap-1.5). */
+.chip .n { margin-left: 6px; color: var(--ink-4); }
+.empty { padding: 34px 20px; text-align: center; color: var(--ink-3); font-size: 14px; }
+/* Devin's pager: centred, 40px of room, its controls 2px apart. They are .chip, which is
+   already that object at 28px and a 6px radius, so the page numbers need nothing of their
+   own beyond the ellipsis between runs. */
+.pager { display: flex; align-items: center; justify-content: center; gap: 2px;
+         min-height: 40px; flex-wrap: wrap; }
+.pager .gap { color: var(--ink-3); font-size: 13px; padding: 0 2px; }
+
+/* ---------- the task list ----------
+   The same figure as the automations list, which is what this was asked to become: a row
+   is a rounded block in an inset body, led by a mark, with its columns declared by the
+   caller. What it replaces was a spine — a rail of dots down the left with a bordered card
+   per task, median 111px against this row's 57, and the day markers hanging off it.
+
+   The spine also carried the third statement of a status: a failed task said so with a red
+   node, a red body, and a `failed` tag. The tag says it now, once. */
+/* Fixed widths, not auto. Every .tbl-row is its OWN grid, so an `auto` column sizes to
+   that row's content and the columns do not line up between rows — a row carrying Approve
+   and Reject would push its neighbours' columns somewhere else entirely. This is why
+   .autocols states 91px and 100px rather than letting them size themselves.
+   Three columns, as automations has. The middle one holds either where the task stands or,
+   when it is waiting on you, the two buttons that answer that — which is the same
+   question. 132 is what Approve and Reject need side by side. */
+/* Three: name, status, when. The status column is a tag on every row without exception —
+   no row puts anything else there, so nothing has to be reconciled against anything else.
+   Approving happens in the dialog, where the request can be read before it is answered. */
+.taskcols { grid-template-columns: minmax(0,1fr) 132px 92px; gap: 16px; }
+/* Every column reads from the left, heading and cell alike — one rule for the whole
+   console, so no column has to be reasoned about on its own. justify-self: start is still
+   needed because a grid item stretches by default, which would let the tag fill its column
+   and read as a plate rather than a badge. */
+.tbl-row.taskcols > :nth-child(2), .tbl-row.taskcols > :nth-child(3) { justify-self: start; }
+/* .taskrow, NOT .trow: `.trow` is already the integration page's tool checkbox row, and
+   being declared later in this file it won it — these rows were being laid out as
+   `display: flex; padding: 8px 20px; align-items: baseline` by a component they have
+   nothing to do with, and the grid above was inert. Sixth collision of this kind recorded
+   here, and the first one where checking the name beforehand was skipped.
+   .tbl-row takes its pointer from a.tbl-row / button.tbl-row, and this row is a div: it
+   holds Approve and Reject, and a button may not contain buttons. */
+/* One height for every row. What sits in the status column varies — a 20px tag, a spinner,
+   or the two 24px buttons a reviewable row carries — and left alone the rows came out 36,
+   40 and 41, which reads as a ragged column in a table whose point is to be scannable. */
+.taskrow { cursor: pointer; min-height: 40px; }
+.taskrow .when { font-size: 12.5px; color: var(--ink-3); white-space: nowrap;
+                 font-variant-numeric: tabular-nums; }
+
+/* ---------- row lists (integrations / routines / people) ---------- */
+/* The same figure as the automations table: a row is a rounded block inside an inset
+   body, and the gap between blocks separates them instead of a drawn line. The padding
+   and the type below come down to the table's so a row here is the same height as a row
+   there — the plate keeps its own size, because 34px still fits inside a two-line block. */
+.irow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px;
+        align-items: center; padding: 8px 12px; border-radius: 6px; position: relative;
+        color: inherit; text-decoration: none; }
+.irow:hover { background: var(--hover); }
+/* The whole row is the link, but a control inside it must still be clickable — so the
+   anchor stretches under the content and the right-hand controls sit above it. */
+.irow .cover { position: absolute; inset: 0; }
+.irow .cover:focus-visible { outline-offset: -3px; }
+.irow > .rt { position: relative; }
+.logo { width: 34px; height: 34px; border-radius: 9px; flex: none; display: grid; place-items: center;
+        font-weight: 700; color: var(--ink-2);
+        background: var(--panel-2); border: 1px solid var(--rule); }
+/* Only a plate carrying a brand mark has to stay light in dark mode: those are fixed dark
+   paths and would disappear on the ground. A plate carrying initials has no such problem,
+   and the two shared one rule — which is why a skill's AU glared on a dark page. */
+.logo:has(img) { background: light-dark(var(--panel-2), #ececec);
+                 border-color: light-dark(var(--rule), transparent); }
+.logo img { width: 19px; height: 19px; object-fit: contain; }
+/* A vendor favicon is a square tile on its own: it fills the plate edge to edge instead of
+   sitting as a mark on it, so plates in one list look the same size. */
+.logo.fill { position: relative; overflow: hidden; }
+.logo.fill:has(img) { background: transparent; border-color: var(--rule); }
+.logo.fill img, .entityhead .logo.fill img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit;
+                 object-fit: cover; opacity: 0; }
+.logo.fill img.ok { opacity: 1; }
+/* Until the favicon has actually arrived the plate shows the initial, never the
+   browser's broken-image glyph; a failed load removes the img and leaves the initial. */
+.logo.fill:has(img:not(.ok))::before { content: attr(data-initial); }
+.irow .txt { min-width: 0; }
+.irow .nm { font-weight: 500; font-size: 13px; line-height: 18px;
+            display: flex; align-items: center; gap: 7px; }
+.irow .de { color: var(--ink-3); font-size: 13px; margin-top: 2px; }
+.irow .de.attn { color: var(--accent); }
+.irow .rt { margin-left: auto; display: flex; align-items: center; gap: 12px; flex: none; }
+.irow .arrow { color: var(--ink-3); font-size: 16px; }
+/* The MCPs add panel: candidates two to a row, one line of summary each. */
+.mcpgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 8px;
+  padding: 0 8px 8px; }
+.mcpgrid .irow .nm, .mcpgrid .irow .de { display: block; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }
+@media (max-width: 560px) { .mcpgrid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- detail header ---------- */
+/* The Automation detail bar is shared by every server-rendered detail surface: navigation
+   stays in the 56px rail-aligned bar; an entity's own logo, name and state stay below it. */
+.dhead { display: flex; align-items: center; gap: 12px; height: 56px; margin-bottom: 8px; }
+@media (min-width: 1024px) { .dhead { margin-top: -32px; } }
+.dhead .acts { margin-top: 0; margin-left: auto; gap: 8px; flex: none; }
+.dhead .crumb { display: flex; align-items: center; min-width: 0; margin-left: -8px;
+                font-size: 14px; font-weight: 500; }
+.dhead .crumb a, .dhead .crumb .cur { display: flex; align-items: center; height: 28px;
+                                      padding: 0 8px; border-radius: 6px; color: var(--ink);
+                                      text-decoration: none; white-space: nowrap; overflow: hidden;
+                                      text-overflow: ellipsis; }
+.dhead .crumb a:hover { background: var(--hover); }
+.dhead .crumb .sep { color: var(--ink); opacity: .2; margin: 0 3px; flex: none; }
+.entityhead { display: flex; align-items: center; gap: 16px; margin-top: 8px; margin-bottom: 22px; }
+.wrap > .integration-intro { margin: 18px auto 22px; max-width: var(--col-max); }
+.entityhead .logo { width: 46px; height: 46px; border-radius: 12px; }
+.entityhead .logo img { width: 25px; height: 25px; }
+.entityhead .meta { font-size: 13px; color: var(--ink-3); margin-top: 4px;
+                    display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.cap { display: flex; gap: 13px; padding: 15px 20px; border-top: 1px solid var(--rule);
+       align-items: flex-start; }
+.cap:first-of-type { border-top: none; }
+.cap .d { width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
+          margin-top: 7px; flex: none; }
+.cap .d.miss { background: var(--ink-3); }
+.cap .ct { font-weight: 600; font-size: 14.5px; }
+.cap .cd { color: var(--ink-2); font-size: 13px; margin-top: 3px; line-height: 1.6; max-width: 60ch; }
+.cap .rt { margin-left: auto; flex: none; display: flex; align-items: center; gap: 11px; padding-top: 2px; }
+
+details.raw { border-top: 1px solid var(--rule); }
+details.raw > summary { padding: 14px 20px; cursor: pointer; font-size: 13px; color: var(--ink-2);
+                        font-weight: 550; list-style: none; display: flex; align-items: center; gap: 8px; }
+details.raw > summary::-webkit-details-marker { display: none; }
+details.raw > summary::before { content: "▸"; color: var(--ink-3); font-size: 11px; }
+details.raw > pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+details.raw[open] > summary::before { content: "▾"; }
+details.raw > summary:hover { background: var(--hover); }
+details.raw > summary .lb { margin-left: auto; }
+.tbar { padding: 0 20px 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.tbar .cnt { margin-left: auto; font-size: 12.5px; color: var(--ink-3);
+             font-variant-numeric: tabular-nums; white-space: nowrap; }
+.toollist { max-height: 380px; overflow-y: auto; }
+.trow { display: flex; gap: 12px; padding: 8px 20px; align-items: baseline;
+        border-top: 1px solid var(--rule); cursor: pointer; }
+.trow:hover { background: var(--hover); }
+.trow input { margin: 0; flex: none; transform: translateY(2px); accent-color: var(--accent); }
+.trow .sl { font-size: 12.5px; white-space: nowrap; font-weight: 500; }
+.trow .de2 { color: var(--ink-3); font-size: 13px; overflow: hidden;
+             text-overflow: ellipsis; white-space: nowrap; }
+.cardfoot { display: flex; align-items: center; gap: 9px; padding: 14px 20px;
+            border-top: 1px solid var(--rule); flex-wrap: wrap; }
+.cardfoot .note { margin-left: auto; font-size: 12.5px; color: var(--ink-3); }
+.kv { display: flex; gap: 16px; align-items: center; padding: 13px 20px;
+      border-top: 1px solid var(--rule); font-size: 14px; }
+.kv:first-child { border-top: none; }
+.kv .mono { min-width: 0; overflow-wrap: anywhere; }
+.kv .k { width: 130px; flex: none; color: var(--ink-3); font-size: 13px; }
+.body-pad { padding: 4px 20px 20px; }
+.card > .body-pad:first-child { padding-top: 20px; }
+
+/* Feishu/Lark capabilities are tenant scope sets, not our switches — a whole row is
+   dark until the admin console grants every scope it needs. */
+.grantbar { padding: 14px 20px 15px; background: var(--accent-soft); font-size: 13px; }
+.grantbar .gt { font-weight: 650; }
+.grantbar .gd { color: var(--ink-2); font-size: 13px; margin-top: 3px; line-height: 1.55; max-width: 68ch; }
+.grantbar .links { display: flex; flex-direction: column; gap: 4px; margin-top: 9px; }
+.grantbar .links a { color: var(--accent); font-weight: 600; font-size: 13px;
+                     text-decoration: none; width: fit-content; }
+.grantbar .links a:hover { text-decoration: underline; }
+.grantbar .re { margin-top: 10px; }
+
+/* ---------- people ----------
+   One row per human. The grid fixes what flex could not: the right-hand cluster wraps
+   inside the card instead of spilling past it, and anything beyond status + role lives
+   behind the row's ⋯ menu, so a busy row stays one line tall. */
+/* The block, not .prow: it holds the row and the outcome panel that opens under it, and
+   a fill has to cover both. 6px like every other row in the console. */
+.pwrap { border-radius: 6px; transition: background .15s; }
+.pwrap:hover { background: var(--hover); }
+/* Your own row is marked by the "You" chip beside your name, and by nothing else. It used
+   to carry a permanent --hover fill and a 3px accent bar, for reasons that were all true
+   once and are none of them true now: the fill existed so three green things had somewhere
+   neutral to sit, and there is no green left anywhere on this page; the bar replaced a
+   fourth green wash on a row that was then a full-bleed strip, and a row is a 6px block
+   now, so a hard 3px edge inside it is cut by the corners it cannot follow. Worse, the
+   fill WAS --hover exactly — your own row was painted, permanently, as the row the pointer
+   is on. A standing fact should not wear a passing state's clothes. */
+.pwrap.off .avatar { opacity: .5; }
+.prow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px;
+        align-items: center; padding: 8px 12px; }
+.prow .txt { min-width: 0; }
+/* Per-row outcome panel (a provisioning result, a refused action) — opened by JS. */
+.flow { display: none; padding: 0 12px 10px 62px; font-size: 13px; color: var(--ink-2); line-height: 1.55; }
+.flow.open { display: block; }
+/* Six steps of grey, cycled by row order and stable per render. They were hues once — an
+   arc anchored on the accent — but a page with one colour on it cannot spend six more
+   telling people apart, and the initial inside does that job anyway. Lightness alone still
+   separates adjacent rows, and no avatar can now be mistaken for a state. */
+.avatar { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center;
+          font-weight: 650; font-size: 14.5px; flex: none; user-select: none; }
+.avatar.av1 { background: light-dark(#efefef, #232323); color: light-dark(#5a5a5a, #b8b8b8); }
+.avatar.av2 { background: light-dark(#eaeaea, #282828); color: light-dark(#555555, #b3b3b3); }
+.avatar.av3 { background: light-dark(#e5e5e5, #2d2d2d); color: light-dark(#505050, #aeaeae); }
+.avatar.av4 { background: light-dark(#e0e0e0, #323232); color: light-dark(#4b4b4b, #a9a9a9); }
+.avatar.av5 { background: light-dark(#dbdbdb, #373737); color: light-dark(#464646, #a4a4a4); }
+.avatar.av6 { background: light-dark(#d6d6d6, #3c3c3c); color: light-dark(#414141, #9f9f9f); }
+.prow .nm { font-weight: 500; font-size: 13px; line-height: 18px; letter-spacing: -.005em;
+            display: flex; align-items: center; gap: 7px; }
+.prow .sub2 { font-size: 13px; color: var(--ink-3); margin-top: 3px;
+              display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.prow .sub2 .em { color: var(--ink-2); }
+.prow .rt { display: flex; align-items: center; justify-content: flex-end; gap: 8px;
+            flex-wrap: wrap; }
+/* The status pill carries a dot, so state is a shape before it is a word. */
+.prow .rt > .tag.st::before { content: ""; width: 6px; height: 6px; border-radius: 50%;
+                              background: var(--idle); flex: none; }
+.prow .rt > .tag.st.live::before { background: var(--accent); }
+.prow .rt > .tag.st.fail::before { background: var(--fail); }
+.tag.mini { font-size: 11px; padding: 1px 7px; }
+/* A long identifier truncates into one copyable chip and never breaks the row. */
+.id { display: inline-flex; align-items: center; gap: 5px; max-width: 190px; cursor: pointer;
+      font-size: 11.5px; color: var(--ink-3);
+      background: var(--panel-2); border: 1px solid var(--rule); border-radius: 6px; padding: 1px 6px; }
+.id span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.id:hover { color: var(--ink-2); border-color: var(--rule-2); }
+/* Counts in the filter chips line up instead of jittering between tabs. */
+.chipbar .chip { font-variant-numeric: tabular-nums; }
+
+/* The ⋯ overflow menu — the same material as the account menu in the top bar. */
+.pmenu { position: relative; flex: none; }
+.pmenu-list { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30;
+              min-width: 216px; background: var(--panel); border: 1px solid var(--rule);
+              border-radius: 10px; box-shadow: 0 14px 44px var(--shadow-c); padding: 5px;
+              display: flex; flex-direction: column; }
+.pmenu-list[hidden] { display: none; }
+.mi { display: flex; align-items: center; width: 100%; padding: 8px 11px; border: none;
+      background: transparent; font: inherit; font-size: 13px; font-weight: 500;
+      color: var(--ink); border-radius: 8px; cursor: pointer; text-align: left;
+      white-space: nowrap; }
+.mi:hover:not(:disabled) { background: var(--hover); }
+.mi:disabled { opacity: .55; cursor: default; }
+.mi.danger { color: var(--fail); }
+
+/* ---------- usage ---------- */
+.big { font-size: 52px; font-weight: 600; letter-spacing: -.035em; line-height: 1;
+       font-variant-numeric: tabular-nums; }
+.big i { font-style: normal; font-size: 24px; color: var(--ink-3); }
+.bar { height: 8px; border-radius: 4px; background: var(--panel-2); border: 1px solid var(--rule);
+       overflow: hidden; margin-top: 18px; }
+.bar i { display: block; height: 100%; background: var(--accent); }
+.barmeta { display: flex; justify-content: space-between; margin-top: 10px;
+           font-size: 13px; color: var(--ink-3); }
+.over .big { color: var(--fail); }
+.over .bar i { background: var(--fail); }
+.warn .big { color: var(--ink); }
+.warn .bar i { background: var(--ink-3); }
+.spark { width: 100%; height: 66px; display: block; }
+.spark .ln { fill: none; stroke: var(--accent); stroke-width: 1.75; stroke-linejoin: round; }
+.spark .ar { fill: var(--accent); fill-opacity: .1; }
+.spark .bs { stroke: var(--rule); stroke-width: 1; }
+.spark .pt { fill: var(--accent); stroke: var(--panel); stroke-width: 2; }
+.spark .hit { fill: transparent; }
+.spark .hit:hover { fill: var(--accent); fill-opacity: .1; }
+.sparkaxis { display: flex; justify-content: space-between; margin-top: 4px;
+             font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.sparktip { position: fixed; z-index: 10; pointer-events: none; background: var(--panel);
+            color: var(--ink); border: 1px solid var(--rule); border-radius: 8px;
+            padding: 4px 9px; font-size: 12px; white-space: nowrap;
+            font-variant-numeric: tabular-nums; box-shadow: 0 14px 44px var(--shadow-c); }
+.plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.plan { background: var(--panel-2); border: 1px solid var(--rule); border-radius: 10px; padding: 20px; }
+.plan.cur { border-color: var(--accent); }
+.plan h3 { margin: 0; font-size: 15px; font-weight: 500; text-transform: capitalize;
+           display: flex; align-items: center; gap: 8px; }
+.plan .q { font-size: 30px; font-weight: 600; letter-spacing: -.03em; margin: 14px 0 2px; }
+.plan .qu { font-size: 12.5px; color: var(--ink-3); }
+.plan .btn { width: 100%; justify-content: center; margin-top: 18px; }
+.plan ul { list-style: none; margin: 18px 0 0; padding: 16px 0 0; border-top: 1px solid var(--rule);
+           display: flex; flex-direction: column; gap: 8px; }
+.plan li { font-size: 13px; color: var(--ink-2); display: flex; gap: 9px; }
+.plan li::before { content: "·"; color: var(--accent); font-weight: 700; }
+.plan-note { margin-top: 8px; }
+.plans-footer { margin-top: 16px; margin-left: auto; margin-right: auto; }
+.linkbtn { border: 0; background: none; padding: 0; font: inherit;
+           color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.plans-heading { flex-wrap: wrap; }
+.by-model .numeric { text-align: right; }
+.usage-meter { display: block; appearance: none; width: 100%; height: 8px; margin-top: 18px;
+               border: 1px solid var(--rule); border-radius: 4px; overflow: hidden; background: var(--panel-2); }
+.usage-meter::-webkit-progress-bar { background: var(--panel-2); }
+.usage-meter::-webkit-progress-value { background: var(--accent); }
+.usage-meter::-moz-progress-bar { background: var(--accent); }
+.warn .usage-meter::-webkit-progress-value { background: var(--ink-3); }
+.warn .usage-meter::-moz-progress-bar { background: var(--ink-3); }
+.over .usage-meter::-webkit-progress-value { background: var(--fail); }
+.over .usage-meter::-moz-progress-bar { background: var(--fail); }
+
+#phone-card [hidden] { display: none !important; }
+.fld { display: flex; flex-direction: column; gap: 6px; }
+.fld label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.fld .hint { font-size: 12.5px; color: var(--ink-3); line-height: 1.5; margin: 0; }
+.err { color: var(--fail); font-size: 13px; min-height: 1.2em; }
+.err:empty { display: none; }
+.ok { color: var(--accent); }
+
+/* ---------- drawer / modal ---------- */
+.scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 45;
+         opacity: 0; pointer-events: none; transition: opacity .18s; }
+.scrim.on { opacity: 1; pointer-events: auto; }
+.drawer { position: fixed; top: 0; right: 0; height: 100vh; height: 100dvh; width: min(470px, 100vw); max-width: 100vw;
+          background: var(--panel); border-left: 1px solid var(--rule); visibility: hidden;
+          z-index: 46; transform: translateX(100%); transition: transform .22s cubic-bezier(.4,0,.2,1), visibility 0s .22s;
+          display: flex; flex-direction: column; padding: 24px 26px 26px;
+          overflow: hidden; }
+.drawer.on { transform: translateX(0); visibility: visible; transition-delay: 0s;
+             box-shadow: 0 14px 44px var(--shadow-c); }
+.drawer .dh { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex: none; }
+.drawer .dh h3 { margin: 0; font-size: 17px; font-weight: 500; overflow-wrap: anywhere;
+                 display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.drawer .dh .iconbtn { flex: none; }
+.drawer > .detail { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; margin-top: 16px; }
+.drawer .st { color: var(--ink-3); font-size: 13px; margin: 5px 0 0; line-height: 1.55; }
+.drawer form { display: flex; flex-direction: column; gap: 16px; margin-top: 22px; flex: 1; min-height: 0;
+               overflow-y: auto; overscroll-behavior-y: contain; }
+.drawer form > * { flex-shrink: 0; }
+.drawer .fld.grow { flex: 1 0 auto; }
+.drawer .fld.grow textarea { flex: 1; min-height: 160px; }
+
+/* The overlay starts where the content does. Covering the rail as well dimmed the nav the
+   reader uses to leave, and centring against the whole viewport put the dialog off-centre
+   in the only region it belongs to — visibly so at 240px of rail. Centred both ways now,
+   not 7vh from the top. The scrim was rgba(17,21,15,.45), a green: 17/21/15 is the olive
+   palette's black, the same residue --shadow carried. */
+.overlay { position: fixed; top: 0; bottom: 0; left: var(--rail-w); right: 0;
+           background: var(--scrim); z-index: 50;
+           display: none; align-items: center; justify-content: center; padding: 24px; }
+.overlay.on { display: flex; }
+/* ...and it reaches the window edge only because the page is locked while it is up. A
+   fixed box is laid out in the initial containing block, and `scrollbar-gutter: stable`
+   takes the gutter out of that block — measured here, `right: 0` landed at 1209 of a
+   1224px window, leaving a 15px strip of page lit beside the dim. The gutter is not
+   reachable: it sits outside every box on the page, html's border box included, so no
+   scrim and no background can paint it. Only dropping it can, and `scrollbar-gutter`
+   is reserved for as long as it is asked for, so the lock has to release it by name:
+   `overflow: hidden` alone keeps a scroll container, gutter and all, and measured that
+   way the scrim still stopped at 1209. Locking is what a dialog should be doing anyway
+   rather than letting the page scroll underneath it. --sbw (app.js) hands the gutter's
+   width back as padding so the column behind the scrim does not move as it goes. */
+html:has(.overlay.on, .scrim.on) {
+  overflow: hidden; scrollbar-gutter: auto; padding-right: var(--sbw, 0px);
+}
+.modal { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px;
+         box-shadow: 0 14px 44px var(--shadow-c); max-width: 680px; width: 100%; max-height: 82vh;
+         overflow-y: auto; padding: 24px 26px 26px; }
+/* The task detail is the same object wherever it is shown, so its parts are scoped to
+   .detail rather than to .modal — it moved out of a centred dialog and into a drawer, and
+   only the container changed. .modal keeps the container rules above; automations' own
+   dialogs put .detail on their body to pick these up. */
+.detail .mh { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+/* 17/500 — the "name of the thing on screen" size, the one the library reader's title
+   takes. 19/650 was a dialog-sized heading, and this is a drawer now. */
+.detail h3 { margin: 0; font-size: 17px; font-weight: 500; letter-spacing: -.01em; }
+.detail .mmeta { color: var(--ink-3); font-size: 13px; margin: 8px 0 20px;
+                display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.detail h4 { font-size: 12px; font-weight: 650; color: var(--ink-3); margin: 20px 0 7px; }
+.detail .prose { font-size: 14px; line-height: 1.7; color: var(--ink-2); white-space: pre-line; }
+.detail pre.err { color: var(--fail); }
+.detail pre { background: var(--panel-2); border: 1px solid var(--rule); border-radius: 10px;
+             padding: 12px 14px; font-size: 12.5px; white-space: pre-wrap; word-break: break-word;
+             margin: 0; color: var(--ink);
+             line-height: 1.6; }
+.detail .decide { display: flex; gap: 9px; margin-top: 18px; }
+
+/* window.toast() in app.js */
+/* Bottom RIGHT, which is where Devin puts it. This replaces centring it in the content
+   area: that reasoning was about which region the toast belongs to, and anchoring to a
+   corner settles the question differently — the rail stops mattering, so --rail-w and the
+   auto margin both go, and the narrow-screen override with them.
+
+   A corner is also the quieter place for it. Centred, an outcome the reader already
+   expects lands in the middle of what they are reading; in the corner it is available
+   without being in the way.
+
+   flex, because the mark now leads the line: the shared .mk carries its own margin for
+   running text, and a gap here is what puts it on the label's centre instead. */
+.hl-toast { position: fixed; bottom: 24px; right: 24px; left: auto;
+            display: flex; align-items: center; gap: 8px;
+            width: fit-content; transform: translateY(10px);
+            background: var(--ink); color: var(--bg); border-radius: 10px; padding: 10px 15px;
+            font-size: 13px; opacity: 0; pointer-events: none; z-index: 60;
+            max-width: min(90vw, 460px);
+            transition: opacity .2s, transform .2s; box-shadow: 0 14px 44px var(--shadow-c); }
+.hl-toast .mk { margin-right: 0; }
+.hl-toast.show { opacity: 1; transform: translateY(0); }
+/* --fill-ink, not #fff. White reads 7.02:1 on the light --fail and 3.13:1 on the dark one,
+   under AA; the dark side wants #141414, which is 5.89:1. This token is exactly that pair,
+   and hardcoded white over an accent is the defect the palette note already records. */
+.hl-toast.err { background: var(--fail); color: var(--fill-ink); }
+/* The mark that leads an outcome line. 15px sits inside the cap height instead of riding
+   over it, and currentColor means one mark is legible on all three grounds it lands on:
+   the dark toast, the red one, and a people row's flow line. */
+.mk { display: inline-flex; vertical-align: -2px; margin-right: 6px; flex: none; }
+.mk svg { width: 15px; height: 15px; display: block; }
+
+/* ---------- permission matrix ---------- */
+.mxwrap { overflow-x: auto; scroll-padding-left: 220px; }
+.mx { width: 100%; border-collapse: collapse; font-size: 13px; }
+.mx th, .mx td { padding: 11px 12px; border-top: 1px solid var(--rule); }
+.mx thead th { border-top: none; font-size: 12px; color: var(--ink-3); font-weight: 650;
+               text-align: center; padding: 6px 12px 8px; }
+.mx thead th:first-child, .mx tbody th { text-align: left; padding-left: 20px; }
+.mx tbody th { font-weight: 400; min-width: 160px; max-width: 220px; overflow-wrap: anywhere; }
+.mx thead th:first-child, .mx tbody th { position: sticky; left: 0; z-index: 2;
+  background: var(--panel-2); box-shadow: 1px 0 var(--rule); }
+.mx tbody td { text-align: center; position: relative; min-width: 78px; }
+.mx .pn { font-weight: 500; font-size: 13px; }
+.mx .pid { font-size: 12px; color: var(--ink-3); margin-top: 2px; }
+.mx td.chg::after { content: ""; position: absolute; top: 8px; right: 10px; width: 5px; height: 5px;
+                    border-radius: 50%; background: var(--accent); }
+/* Inline save feedback next to the control that caused it (matrix cells, people rows). */
+.msg, .rowmsg { font-size: 11.5px; color: var(--ink-3); }
+.mx .msg { display: block; margin-top: 3px; min-height: 1em; }
+.msg.ok, .rowmsg.ok { color: var(--accent); }
+.msg.err, .rowmsg.err { color: var(--fail); }
+.mx select, select.role { font: inherit; font-size: 12.5px; color: var(--ink); background: var(--panel);
+                          border: 1px solid var(--rule-2); border-radius: 7px; padding: 3px 6px; cursor: pointer; }
+/* Same switch as .sk-sw on the skills page, which this used to disagree with: an outlined
+   track with a coloured knob, rather than a solid track under a white one. The white knob
+   was the reason — on the dark-mode accent it reads 2.35:1, under even the 3:1 a control
+   needs, while a knob in the accent on its own soft fill is 6.72:1. */
+.tgl { position: relative; display: inline-block; width: 34px; height: 20px; vertical-align: middle; }
+.tgl input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.tgl i { position: absolute; inset: 0; border-radius: 999px; background: var(--panel-2);
+         border: 1px solid var(--rule-2);
+         transition: background .15s, border-color .15s; pointer-events: none; }
+.tgl i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
+                border-radius: 50%; background: var(--ink-3);
+                transition: transform .15s, background .15s; }
+.tgl input:checked + i { background: var(--accent-soft); border-color: var(--accent); }
+.tgl input:checked + i::after { transform: translateX(14px); background: var(--accent); }
+.tgl input:disabled + i { opacity: .5; }
+.tgl input:focus-visible + i { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Columns only; the figure is .tbl-* — the audit was the last list still drawn as a
+   <table> with a rule under every row. */
+.auditcols { grid-template-columns: 152px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr); gap: 16px; }
+.auditcols .mono2 { font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums;
+                    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+               font-variant-numeric: tabular-nums; }
+
+/* ---------- login gate ---------- */
+/* The one page that used to sit outside base.html; it now shares these tokens, the
+   theme cookie and the i18n bundle with everything else. */
+/* The 404, on Devin's arrangement: everything centred in the viewport, a faded mark over
+   the number, one line saying what happened, and one way out. The mark is the wordmark at
+   low opacity rather than a second asset — it is identity here, not a control. */
+/* Optically centred, not geometrically. Centred on the maths the block reads as sitting
+   low, because its weight is bottom-heavy: the mark on top is 14% opacity and carries
+   almost nothing, while the bottom of the block is a solid button at full contrast.
+   Weighting each element by its contrast puts the perceived centre ~23px below the
+   geometric one. The extra 48px of bottom padding centres the content in what remains,
+   lifting it 24px — so what the eye reads as the middle lands on the middle. */
+.nf { display: flex; flex-direction: column; align-items: center; justify-content: center;
+      min-height: 100dvh; padding: 24px 24px 72px; text-align: center; gap: 8px; }
+.nf-mark { margin-bottom: 12px; }
+.nf .logo-mark { height: 34px; color: var(--ink); opacity: .14; }
+.nf h1 { margin: 0; }
+.nf .lede { margin: 0; }
+.nf .btn { margin-top: 16px; }
+
+.gate { display: flex; flex-direction: column; min-height: 100vh; align-items: center;
+        padding: 13vh 20px 40px; }
+.gate-logo { margin-bottom: 26px; }
+.gate-logo .logo-mark { height: 30px; }
+.gate .card { width: 100%; max-width: 420px; }
+.gate-footer { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 22px; }
+
+/* Two states only, at 1024px: rail, or drawer. An icons-only middle tier would need its own
+   tooltips and truncation rules to buy back space the content area does not need. */
+@media (max-width: 1023px) {
+  .rail { transform: translateX(-100%); transition: transform .22s cubic-bezier(.4,0,.2,1); }
+  .rail.on { transform: translateX(0); }
+  .mtop { display: flex; }
+  .main { margin-left: 0; padding-top: var(--rail-hd); }
+  /* No rail to sit beside — it is a drawer here, and these span everything. */
+  .overlay { left: 0; }
+}
+/* Putting the drawer back after a reload is not an opening — it was already open before the
+   navigation, and replaying the slide would show it arriving somewhere it never left. */
+.rail.no-anim, .scrim.no-anim { transition: none; }
+
+/* Stamped on <html> by app.js at head time when a reload is resuming an open drawer, so the
+   first paint already shows it — the same trick the theme cookie uses to avoid a flash, and
+   for the same reason. These beat the closed defaults on specificity alone, so they hold
+   across the media query without repeating it. JS takes over on DOMContentLoaded and drops
+   the class; until then this is the only thing holding the drawer open. */
+.rail-resume .rail { transform: translateX(0); }
+.rail-resume .scrim { opacity: 1; pointer-events: auto; }
+.rail-resume .acct-menu[hidden] { display: block; }
+/* The submenu too, or the chevron sits pointing right at first paint and then rotates when
+   JS sets aria-expanded — the expansion replayed, one gesture late. One rule per resumable
+   submenu: `language` is the only control here that navigates away, and a second would need
+   its own line rather than a looser selector that opens both for a frame. */
+html[data-rail-resume="language"] .am-subwrap[data-sub="language"] .am-submenu[hidden] { display: block; }
+/* Nothing may animate into the resumed state — it is where we already were. */
+.rail-resume .chv-r, .rail-resume .nav-sec-body { transition: none; }
+@media (max-width: 760px) {
+  .wrap { padding: 26px 16px 70px; }
+  h1 { font-size: 25px; }
+  .card > header { flex-wrap: wrap; }
+  /* Stacks so a long headline stops crowding the action beside it. */
+  .pagehead .row { flex-wrap: wrap; }
+  .plans { grid-template-columns: 1fr; }
+  .taskcols { grid-template-columns: minmax(0,1fr) 112px 76px; gap: 10px; }
+  .kv { flex-wrap: wrap; row-gap: 6px; }
+  .dhead { flex-wrap: wrap; height: auto; row-gap: 8px; }
+  .dhead .crumb, .dhead .acts { flex: 1 1 100%; margin-left: 0; }
+  .irow, .entityhead { align-items: flex-start; flex-wrap: wrap; }
+  .irow { grid-template-columns: auto minmax(0,1fr); row-gap: 4px; }
+  .irow > .rt { grid-column: 2; margin-left: 0; flex-wrap: wrap; }
+  .tbl-head.auditcols { display: none; }
+  .tbl-row.auditcols { grid-template-columns: minmax(0,1fr); gap: 6px; }
+  .auditcols .mono2 { white-space: normal; overflow-wrap: anywhere; overflow: visible; }
+  .auditcols .mono2::before { content: attr(data-label) ": "; color: var(--ink-3); }
+  /* The people row's grid collapses to two columns; actions drop under the name block. */
+  .prow { grid-template-columns: auto minmax(0, 1fr); }
+  .prow .rt { grid-column: 2; justify-content: flex-start; }
+  .flow { padding-left: 20px; }
+  .pagehead .row { flex-direction: column; align-items: flex-start; }
+  .pagehead .row .act { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* ---------------------------------------------------------------- skills
+   Every class here is sk- prefixed. `.drawer` above is the slide-in side panel
+   (position: fixed, translateX(100%)) and `.top` is the sticky nav bar, so a fold
+   named `.drawer` renders off-screen and a `.kv.top` inherits sticky positioning —
+   both silently, and both looked like the markup was missing. */
+.sk-off .logo { color: var(--ink-3); }
+.sk-state { white-space: nowrap; }
+.sk-sw { width: 38px; height: 22px; border-radius: 999px; border: 1px solid var(--rule-2);
+         background: var(--panel-2); position: relative; cursor: pointer; flex: none;
+         padding: 0; transition: background .15s, border-color .15s; }
+.sk-sw:disabled { cursor: progress; }
+.sk-sw i { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
+           border-radius: 50%; background: var(--ink-3);
+           transition: transform .15s, background .15s; }
+.sk-sw[aria-checked="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.sk-sw[aria-checked="true"] i { transform: translateX(16px); background: var(--accent); }
+.sk-lead { padding: 16px 20px; font-size: 15px; line-height: 1.7; }
+.sk-vtop { align-items: flex-start; }
+.sk-vtop .k { padding-top: 3px; }
+.sk-scopes { display: flex; flex-wrap: wrap; gap: 6px; }
+.sk-scopes code { font-family: var(--mono); font-size: 12px;
+         background: var(--panel-2); border: 1px solid var(--rule); border-radius: 6px;
+         padding: 2px 7px; color: var(--ink-2); }
+
+/* Same corner rule as .rows, for the one list that hangs straight off the card. The
+   summary sits at the top of its details, so an open last fold no longer reaches the
+   bottom corner and must not be rounded there. */
+.sk-fold { border-top: 1px solid var(--rule); }
+.sk-fold:first-child { border-top: 0; }
+.card > .sk-fold:first-child > summary {
+  border-top-left-radius: 13px; border-top-right-radius: 13px; }
+.card > .sk-fold:last-child:not([open]) > summary {
+  border-bottom-left-radius: 13px; border-bottom-right-radius: 13px; }
+.sk-fold > summary { list-style: none; cursor: pointer; padding: 13px 20px; display: flex;
+         align-items: center; gap: 10px; font-size: 14px; color: var(--ink);
+         user-select: none; }
+.sk-fold > summary::-webkit-details-marker { display: none; }
+.sk-fold > summary:hover { background: var(--hover); }
+.sk-fold > summary .sk-tw { flex: none; color: var(--ink-3); font-size: 11px; line-height: 1;
+         transition: transform .15s; }
+.sk-fold[open] > summary .sk-tw { transform: rotate(90deg); }
+.sk-fold > summary .sk-note { margin-left: auto; font-size: 12px; color: var(--ink-3); }
+.sk-inner { padding: 4px 20px 20px; border-top: 1px solid var(--rule); }
+
+/* Rendered markdown. markdown-it emits plain tags with no classes, so everything is
+   scoped by descendant — swapping the renderer changes nothing here. */
+.sk-md { font-size: 14px; line-height: 1.72; color: var(--ink-2); overflow-wrap: anywhere; }
+.sk-md > :first-child { margin-top: 14px; }
+.sk-md > :last-child { margin-bottom: 0; }
+.sk-md p { margin: 0 0 12px; }
+.sk-md h1, .sk-md h2, .sk-md h3, .sk-md h4, .sk-md h5, .sk-md h6 {
+         margin: 22px 0 8px; font-size: 14.5px; font-weight: 650; color: var(--ink); }
+.sk-md hr { border: 0; border-top: 1px solid var(--rule); margin: 18px 0; }
+.sk-md ul, .sk-md ol { margin: 0 0 12px; padding-left: 22px; }
+.sk-md li { margin: 0 0 5px; }
+.sk-md li > ul, .sk-md li > ol { margin: 5px 0 0; }
+.sk-md blockquote { margin: 0 0 12px; padding: 2px 0 2px 14px;
+         border-left: 2px solid var(--rule-2); color: var(--ink-3); }
+.sk-md code { font-family: var(--mono); font-size: 12.5px;
+         background: var(--panel-2); border: 1px solid var(--rule); border-radius: 5px;
+         padding: 1px 5px; overflow-wrap: anywhere; }
+.sk-md pre { margin: 0 0 12px; padding: 12px 14px; background: var(--panel-2);
+         border: 1px solid var(--rule); border-radius: 8px; overflow-x: auto; }
+.sk-md pre code { border: 0; background: none; padding: 0; line-height: 1.6;
+         white-space: pre; }
+.sk-md table { border-collapse: collapse; margin: 0 0 12px; font-size: 13px; }
+.sk-md th, .sk-md td { border: 1px solid var(--rule); padding: 6px 10px; text-align: left; }
+.sk-md a { color: var(--accent); }
+
+/* usage page — the per-model breakdown under the bar */
+.by-model table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.by-model th, .by-model td { padding: 7px 0; border-bottom: 1px solid var(--rule); text-align: left; }
+.by-model th { font-size: 12px; color: var(--ink-3); font-weight: 500; }
+.by-model tr:last-child td { border-bottom: 0; }
+
+/* Page interaction states share the existing theme palette. */
+.person-identities summary { cursor: pointer; color: var(--ink-2); }
+.spark .hit:focus-visible { fill: var(--accent); fill-opacity: .15; stroke: var(--accent); stroke-width: 2; }
+.sparktip { max-width: calc(100vw - 16px); overflow-wrap: anywhere; }
+.empty p { margin: 0 0 14px; }
+.person-identities { margin-top: 8px; font-size: 12px; }
+.person-identities ul { list-style: none; padding: 0; margin: 8px 0 0; }
+.person-identities li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
+.identity-value { font-family: var(--mono); overflow-wrap: anywhere; min-width: 0; }
+.person-identities .identity-kind { color: var(--ink-2); }
+.prow .nm, .prow .em { overflow-wrap: anywhere; }
+.refresh-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 16px; }
+.refresh-notice[hidden] { display: none; }
+.refresh-notice p { margin: 0; flex: 1 1 220px; color: var(--ink-2); }
+.refresh-notice time { font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) {
+  .mxwrap { scroll-padding-left: 164px; }
+  .mx tbody th, .mx thead th:first-child { min-width: 140px; max-width: 164px; padding-left: 12px; }
+}
+
+.ob-completed summary { cursor: pointer; margin: 8px 16px; font-size: 12px; color: var(--ink-2); }
+.ob-completed { border-top: 1px solid var(--rule); }
+
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+/* skills: publisher badge, section heads, the editor */
+.sk-pub { margin-left: 6px; text-transform: none; }
+.sk-h { font-size: 15px; margin: 18px 0 10px; display: flex; align-items: baseline; gap: 10px; }
+.sk-h .sk-note { font-size: 12px; color: var(--ink-3); font-weight: 400; }
+.sk-rev.sk-active { background: var(--accent-soft); }
+.sk-editor { padding: 0 20px 20px; }
+.sk-editor textarea { width: 100%; box-sizing: border-box; font-family: var(--mono); font-size: 13px;
+  line-height: 1.55; padding: 12px; border: 1px solid var(--rule-2); border-radius: 8px;
+  background: var(--bg); color: var(--ink); resize: vertical; }
+.sk-editor .sk-ref > summary { gap: 10px; padding: 8px 0; }
+.sk-editor .sk-ref-path { flex: 1; font-family: var(--mono); font-size: 13px; padding: 6px 8px;
+  border: 1px solid var(--rule-2); border-radius: 6px; background: var(--bg); color: var(--ink); }
+.sk-team { display: block; margin-top: 14px; font-size: 14px; }
+.sk-err { color: var(--fail); font-size: 13px; align-self: center; }
+.sk-req { border-color: var(--accent); color: var(--accent); }
