@@ -94,8 +94,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.websocket("/api/live/control")
     async def control_socket(websocket: WebSocket):
-        origin, host = websocket.headers.get("origin", ""), websocket.headers.get("host", "")
-        if not origin or origin.split("://", 1)[-1] != host:
+        origin = websocket.headers.get("origin", "").split("://", 1)[-1]
+        hosts = {websocket.headers.get("host", ""), websocket.headers.get("x-forwarded-host", "")}
+        if not origin or origin not in hosts - {""}:
             await websocket.close(code=1008)
             return
         await websocket.accept()
