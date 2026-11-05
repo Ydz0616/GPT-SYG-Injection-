@@ -20,7 +20,8 @@
       <div class="act"><span class="tag" id="live-state" data-state="idle">idle</span></div>
     </div>
     <div class="lab-meta mono">
-      <label>Your name <input id="lab-name" type="text" maxlength="60" placeholder="optional"></label>
+      <label>Your name <input id="lab-name" type="text" maxlength="60" placeholder="optional" value="{{ user }}"></label>
+      {% if user %}<a href="/auth/logout">Sign out ({{ user }})</a>{% endif %}
       <span>model <b>{{ live_model }}</b></span>
       <span>client <b>{{ client }}</b></span>
       <span>append policy <b>{{ append_policy }}</b></span>

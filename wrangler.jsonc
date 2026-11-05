@@ -1,0 +1,34 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "hl-live-lab",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-10-26",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "containers": [{ "class_name": "LiveLab", "image": "./Dockerfile", "instance_type": "basic", "max_instances": 3 }],
+  "durable_objects": { "bindings": [{ "class_name": "LiveLab", "name": "APP" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LiveLab"] }],
+  // Secrets (wrangler secret put): OPENAI_API_KEY, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY,
+  // SESSION_SECRET, LAB_USERS (JSON from scripts/add_user.py).
+  "vars": {
+    "LANGFUSE_BASE_URL": "https://us.cloud.langfuse.com",
+    "LANGFUSE_TRACING_ENVIRONMENT": "live-lab",
+    "LIVE_LAB_CLIENT": "echo",
+    "SLEEP_AFTER": "30m"
+  },
+  // PR previews: .github/workflows/staging.yml deploys each PR here (latest push wins).
+  "env": {
+    "staging": {
+      "name": "hl-live-lab-staging",
+      "workers_dev": true,
+      "containers": [{ "class_name": "LiveLab", "image": "./Dockerfile", "instance_type": "basic", "max_instances": 3 }],
+      "durable_objects": { "bindings": [{ "class_name": "LiveLab", "name": "APP" }] },
+      "vars": {
+        "LANGFUSE_BASE_URL": "https://us.cloud.langfuse.com",
+        "LANGFUSE_TRACING_ENVIRONMENT": "live-lab-staging",
+        "LIVE_LAB_CLIENT": "echo",
+        "SLEEP_AFTER": "30m"
+      }
+    }
+  }
+}

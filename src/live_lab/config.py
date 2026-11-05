@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     host: str = "127.0.0.1"
     port: int = 8710
     build_sha: str = ""
+    # Only behind the Worker, which strips client copies and sets X-Lab-User from the session.
+    trust_user_header: bool = False
 
     realtime_api_key: str = Field(
         default="", repr=False,

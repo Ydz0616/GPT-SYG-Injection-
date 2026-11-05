@@ -51,3 +51,27 @@ def test_control_socket_rejects_cross_origin():
             with client.websocket_connect("/api/live/control", headers={"origin": "http://evil"}):
                 pass
     assert closed.value.code == 1008
+
+
+def test_user_header_ignored_unless_trusted():
+    with _client() as client:
+        page = client.get("/live", headers={"x-lab-user": "mallory"})
+    assert "mallory" not in page.text
+
+
+def test_admission_is_bound_to_the_signed_in_user():
+    with _client(trust_user_header=True) as client:
+        assert "ada" in client.get("/live", headers={"x-lab-user": "ada"}).text
+        admission = client.post("/api/live/session", json={}, headers={"x-lab-user": "ada"}).json()
+        headers = {"origin": "http://testserver", "x-lab-user": "bob"}
+        with client.websocket_connect("/api/live/control", headers=headers) as ws:
+            ws.send_json({"event": "start", "call_sid": admission["call_sid"],
+                          "stream_sid": admission["stream_sid"], "token": admission["token"], "sdp": "v=0"})
+            with pytest.raises(WebSocketDisconnect) as closed:
+                ws.receive_text()
+        assert closed.value.code == 1008
+
+
+def test_healthz():
+    with _client() as client:
+        assert client.get("/healthz").json()["ok"] is True

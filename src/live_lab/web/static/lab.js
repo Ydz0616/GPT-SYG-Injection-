@@ -29,7 +29,7 @@ async function api(method, path, body) {
 document.addEventListener("DOMContentLoaded", () => {
   const name = document.getElementById("lab-name");
   if (!name) return;
-  try { name.value = localStorage.getItem("lab.name") || ""; } catch (_) { /* private mode */ }
+  try { name.value = localStorage.getItem("lab.name") || name.value; } catch (_) { /* private mode */ }
   name.addEventListener("change", () => {
     try { localStorage.setItem("lab.name", name.value.trim()); } catch (_) { /* private mode */ }
   });

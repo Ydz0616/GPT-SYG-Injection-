@@ -34,6 +34,7 @@ class Admission:
     token_hash: str
     expires: float
     name: str
+    user: str
 
 
 def _hash(token: str) -> str:
@@ -42,6 +43,11 @@ def _hash(token: str) -> str:
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
+
+    def user_of(conn: Request | WebSocket) -> str:
+        if not settings.trust_user_header:
+            return ""
+        return conn.headers.get("x-lab-user", "")[:60]
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -62,6 +68,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def index() -> RedirectResponse:
         return RedirectResponse("/live")
 
+    @app.get("/healthz")
+    async def healthz() -> dict:
+        return {"ok": True, "build": settings.build_sha, "live": settings.live_configured,
+                "trace": settings.langfuse_configured}
+
     @app.get("/live", response_class=HTMLResponse)
     async def live_page(request: Request):
         return templates.TemplateResponse(request, "live.html", {
@@ -73,6 +84,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "trace_env": os.environ.get("LANGFUSE_TRACING_ENVIRONMENT", "default")
             if settings.langfuse_configured else "off",
             "i18n": i18n,
+            "user": user_of(request),
         })
 
     @app.post("/api/live/session")
@@ -88,7 +100,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         token = secrets.token_urlsafe(32)
         app.state.admissions[call_sid] = Admission(
             stream_sid, _hash(token), now + settings.admit_seconds,
-            str(body.get("name") or "")[:60])
+            str(body.get("name") or user_of(request))[:60], user_of(request))
         return {"call_sid": call_sid, "stream_sid": stream_sid, "token": token,
                 "expires_in": settings.admit_seconds}
 
@@ -112,12 +124,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if (admission is None or admission.expires < time.monotonic()
                 or not isinstance(token, str) or not secrets.compare_digest(_hash(token), admission.token_hash)
                 or start.get("stream_sid") != admission.stream_sid
+            or user_of(websocket) != admission.user
                 or not isinstance(offer_sdp, str) or not offer_sdp.strip()):
             await websocket.close(code=1008)
             return
         bridge = gpt_live.GptLiveBridge(
             root=app.state.root, control=websocket, call_sid=call_sid,
-            stream_sid=admission.stream_sid, person_id=PERSON_ID, handler=app.state.client,
+            stream_sid=admission.stream_sid, person_id=admission.user or PERSON_ID, handler=app.state.client,
             caller_name=admission.name, offer_sdp=offer_sdp, decision_authorized=lambda: True,
         )
         reason = "bridge_error"
