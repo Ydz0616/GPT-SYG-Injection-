@@ -1,0 +1,35 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked && uv run ruff check src tests && uv run pytest -q
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: npm ci && npm run check
+      - name: Deploy to production
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: 2b9484ef43f5af93dc4ab9dfe208f25d
+          command: deploy --containers-rollout=immediate --var LIVE_LAB_BUILD_SHA:${{ github.sha }}
+      - name: Verify served revision and login boundary
+        run: python3 scripts/verify_deploy.py https://hl-live-lab.zhangyuandongnb.workers.dev ${{ github.sha }}

@@ -1,0 +1,187 @@
+"""The lab's web app: the Live page, a one-time admission, and the control socket that
+hands the browser's WebRTC offer to a GptLiveBridge."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import os
+import secrets
+import time
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
+from pathlib import Path
+from types import SimpleNamespace
+
+from fastapi import FastAPI, HTTPException, Request, WebSocket
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from loguru import logger
+
+from . import clients, prompts, trace
+from .channels.voice import gpt_live
+from .config import Settings
+
+WEB = Path(__file__).parent / "web"
+PERSON_ID = "local"
+MAX_PROMPT_CHARS = 20_000
+
+
+def with_system_prompt(instructions: str, default: str, custom: str) -> str:
+    """Swap the editable base prompt (prompts/live_voice.txt) for the caller's version,
+    keeping the per-call context the bridge appends after it."""
+    if not custom.strip() or custom == default or not instructions.startswith(default):
+        return instructions
+    return custom + instructions[len(default):]
+
+
+@dataclass
+class LabBridge(gpt_live.GptLiveBridge):
+    system_prompt: str = field(default="", kw_only=True)
+
+    def _live_session(self) -> dict:
+        session = super()._live_session()
+        base = session["instructions"]
+        session["instructions"] = with_system_prompt(base, prompts.load("live_voice"), self.system_prompt)
+        self._mark("live_system_prompt", instructions=session["instructions"],
+                   edited=session["instructions"] != base,
+                   assistant_name=self.root.settings.phone_assistant_name)
+        return session
+
+
+@dataclass
+class Admission:
+    stream_sid: str
+    token_hash: str
+    expires: float
+    name: str
+    user: str
+    assistant_name: str = ""
+    system_prompt: str = ""
+
+
+def _hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or Settings()
+
+    def user_of(conn: Request | WebSocket) -> str:
+        if not settings.trust_user_header:
+            return ""
+        return conn.headers.get("x-lab-user", "")[:60]
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        trace.init_tracing(settings)
+        yield
+        trace.flush_tracing()
+
+    app = FastAPI(title="GPT-Live Lab", lifespan=lifespan)
+    app.state.settings = settings
+    app.state.client = clients.get(settings.client)
+    app.state.admissions: dict[str, Admission] = {}
+    app.state.root = SimpleNamespace(settings=settings, pool=None, pipeline=None)
+    templates = Jinja2Templates(directory=WEB / "templates")
+    i18n = (WEB / "static" / "i18n.json").read_text(encoding="utf-8")
+    app.mount("/static", StaticFiles(directory=WEB / "static"), name="static")
+
+    @app.get("/")
+    async def index() -> RedirectResponse:
+        return RedirectResponse("/live")
+
+    @app.get("/healthz")
+    async def healthz() -> dict:
+        return {"ok": True, "build": settings.build_sha, "live": settings.live_configured,
+                "trace": settings.langfuse_configured}
+
+    @app.get("/live", response_class=HTMLResponse)
+    async def live_page(request: Request):
+        return templates.TemplateResponse(request, "live.html", {
+            "assistant_name": settings.phone_assistant_name,
+            "default_prompt": prompts.load("live_voice"),
+            "live_ready": settings.live_configured,
+            "live_model": settings.live_model,
+            "client": settings.client,
+            "trace_env": os.environ.get("LANGFUSE_TRACING_ENVIRONMENT", "default")
+            if settings.langfuse_configured else "off",
+            "i18n": i18n,
+            "user": user_of(request),
+        })
+
+    @app.post("/api/live/session")
+    async def live_session(request: Request) -> dict:
+        if not settings.live_configured:
+            raise HTTPException(503, "live_not_configured")
+        body = await request.json() if await request.body() else {}
+        system_prompt = str(body.get("system_prompt") or "")
+        if len(system_prompt) > MAX_PROMPT_CHARS:
+            raise HTTPException(400, f"system prompt is over {MAX_PROMPT_CHARS} characters")
+        now = time.monotonic()
+        for sid in [s for s, a in app.state.admissions.items() if a.expires < now]:
+            app.state.admissions.pop(sid, None)
+        call_sid = "WEB" + secrets.token_hex(16)
+        stream_sid = "WS" + secrets.token_hex(16)
+        token = secrets.token_urlsafe(32)
+        app.state.admissions[call_sid] = Admission(
+            stream_sid, _hash(token), now + settings.admit_seconds,
+            str(body.get("name") or user_of(request))[:60], user_of(request),
+            str(body.get("assistant_name") or "").strip()[:60], system_prompt)
+        return {"call_sid": call_sid, "stream_sid": stream_sid, "token": token,
+                "expires_in": settings.admit_seconds}
+
+    @app.websocket("/api/live/control")
+    async def control_socket(websocket: WebSocket):
+        origin = websocket.headers.get("origin", "").split("://", 1)[-1]
+        hosts = {websocket.headers.get("host", ""), websocket.headers.get("x-forwarded-host", "")}
+        if not origin or origin not in hosts - {""}:
+            await websocket.close(code=1008)
+            return
+        await websocket.accept()
+        try:
+            start = json.loads(await asyncio.wait_for(websocket.receive_text(), 10))
+        except Exception:
+            start = None
+        if not isinstance(start, dict) or start.get("event") != "start":
+            await websocket.close(code=1008)
+            return
+        call_sid, token, offer_sdp = start.get("call_sid"), start.get("token"), start.get("sdp")
+        admission = app.state.admissions.pop(str(call_sid or ""), None)
+        if (admission is None or admission.expires < time.monotonic()
+                or not isinstance(token, str) or not secrets.compare_digest(_hash(token), admission.token_hash)
+                or start.get("stream_sid") != admission.stream_sid
+            or user_of(websocket) != admission.user
+                or not isinstance(offer_sdp, str) or not offer_sdp.strip()):
+            await websocket.close(code=1008)
+            return
+        call_settings = settings.model_copy(
+            update={"phone_assistant_name": admission.assistant_name or settings.phone_assistant_name})
+        bridge = LabBridge(
+            root=SimpleNamespace(settings=call_settings, pool=None, pipeline=None), control=websocket, call_sid=call_sid,
+            stream_sid=admission.stream_sid, person_id=admission.user or PERSON_ID, handler=app.state.client,
+            caller_name=admission.name, offer_sdp=offer_sdp, decision_authorized=lambda: True,
+            system_prompt=admission.system_prompt,
+        )
+        reason = "bridge_error"
+        try:
+            reason = await bridge.run()
+        finally:
+            logger.info("Live call {} ended: {}", call_sid, reason)
+        try:
+            await websocket.send_text(json.dumps({"event": "stop", "reason": reason}))
+            await websocket.close()
+        except Exception:
+            pass
+        await bridge.follow_up()
+
+    return app
+
+
+def main() -> None:
+    import uvicorn
+
+    settings = Settings()
+    uvicorn.run(create_app(settings), host=settings.host, port=settings.port)

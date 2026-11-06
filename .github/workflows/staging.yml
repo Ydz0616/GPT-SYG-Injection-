@@ -1,0 +1,48 @@
+name: Staging
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+concurrency:
+  group: staging
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  deploy:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: npm ci && npm run check
+      - name: Deploy to staging
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: 2b9484ef43f5af93dc4ab9dfe208f25d
+          command: deploy --env staging --containers-rollout=immediate --var LIVE_LAB_BUILD_SHA:${{ github.event.pull_request.head.sha }}
+      - name: Verify served revision and login boundary
+        run: python3 scripts/verify_deploy.py https://hl-live-lab-staging.zhangyuandongnb.workers.dev ${{ github.event.pull_request.head.sha }}
+      - name: Comment staging link
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const marker = "<!-- live-lab-staging -->";
+            const sha = context.payload.pull_request.head.sha.slice(0, 7);
+            const body = `${marker}\n**Staging:** https://hl-live-lab-staging.zhangyuandongnb.workers.dev/live — deployed \`${sha}\`. Shared by all PRs: the latest push wins.`;
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+            const old = comments.find((c) => c.body?.includes(marker));
+            if (old) await github.rest.issues.updateComment({ owner, repo, comment_id: old.id, body });
+            else await github.rest.issues.createComment({ owner, repo, issue_number, body });
