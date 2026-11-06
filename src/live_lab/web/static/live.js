@@ -5,8 +5,8 @@
   "use strict";
   const card = document.getElementById("live-card");
   if (!card) return;
-  const NAME = card.dataset.assistant || "Ola";
-  const t = (key, vars) => window.t(key, { name: NAME, ...vars });
+  const name = () => card.dataset.assistant || "Assistant";
+  const t = (key, vars) => window.t(key, { name: name(), ...vars });
   const ME = card.dataset.me || t("live.who.caller");
 
   const RATE = 24000;
@@ -107,7 +107,7 @@
     li.dataset.kind = kind;
     const who = document.createElement("span");
     who.className = "who";
-    who.textContent = kind === "assistant" ? NAME : kind === "caller" ? ME : t("live.who." + kind);
+    who.textContent = kind === "assistant" ? name() : kind === "caller" ? ME : t("live.who." + kind);
     const txt = document.createElement("span");
     txt.className = "txt";
     txt.textContent = text;

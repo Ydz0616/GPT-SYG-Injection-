@@ -1,29 +1,101 @@
 # hl-live-lab
 
-A small harness for experimenting with **GPT-Live and client delegation**, cut out of
-Hidden Layer. You talk to GPT-Live from the browser (WebRTC). When it delegates work,
-a pluggable client answers it. Traces use the same names as Hidden Layer (`web_live_call`,
-`live_delegation`, `live_append`, `phone_tool_call` → `commander_turn`), so Trace Lab can read them.
+A small harness for experimenting with **GPT-Live (`gpt-live-1`) and client delegation**.
+You talk to GPT-Live in the browser over WebRTC. When it delegates work (`session.delegation.created`),
+a pluggable **client** answers it. The client can be plain deterministic code; it doesn't have to be an LLM.
 
-## Run
+Traces use the same names as Hidden Layer, so [Trace Lab](https://trace.stevinhq.com) reads them unchanged.
 
-```bash
-cp .env.example .env      # fill in OPENAI_API_KEY (Langfuse is optional)
-uv sync
-uv run live-lab           # http://127.0.0.1:8710/live
-```
+## Try it
 
-The microphone works on `localhost` without HTTPS.
+- **Hosted:** https://hl-live-lab.zhangyuandongnb.workers.dev/live (staging: `hl-live-lab-staging…`). Ask Yuandong for an account.
+- **Local:**
+  ```bash
+  cp .env.example .env      # OPENAI_API_KEY with GPT-Live access; Langfuse keys optional
+  uv sync
+  uv run live-lab           # http://127.0.0.1:8710/live
+  ```
+  The microphone works on `localhost` without HTTPS.
+
+On the page you can:
+- Click **Start**. The assistant greets you first, then you just talk.
+- Ask for something that needs the backend, e.g. "look up …". GPT-Live delegates it, and with the `echo` client you hear back "The lab client received: …".
+- **Your name** sets who the assistant thinks it is talking to (it greets you in Chinese if the name is Chinese).
+- **Assistant name** is the name it introduces itself with. With none, it doesn't use a name.
+- **System prompt** opens the base prompt for editing. Your edits apply to your next call and stay in your browser. **Reset to default** restores `src/live_lab/prompts/live_voice.txt`.
+
+## What the model gets
+
+`session.instructions` is built from three parts:
+1. the system prompt (your edit, or `live_voice.txt`);
+2. per-call context, appended by `GptLiveBridge._live_session`: the assistant name, the caller's name and an identity note;
+3. fixed delegation notes, also appended there.
+
+The exact text sent for a call is in its trace as the `live_system_prompt` event.
+
+The fixed parts live in the bridge (`channels/voice/gpt_live/bridge.py`, `vocab.py`). They are copied from Hidden Layer, so edit them knowing that `SYNC.md` tracks the copy.
+
+## Clients
+
+A client is an async function `InboundMessage -> HandlerResult` registered in
+`src/live_lab/clients/__init__.py` and picked with `LIVE_LAB_CLIENT`. The bridge does not know which client it talks to.
+
+To add one:
+1. Copy `clients/echo.py`.
+2. Keep the `trace.start_turn("commander_turn", …)` wrapper, so Trace Lab's client waterfall still has its anchor.
+3. Register it in `CLIENTS`.
+
+Progress goes through `msg.progress.step(...)`. The bridge turns those steps into `thinking` appends, and turns the returned `HandlerResult.text` into `commentary`.
+
+## Traces
+
+- **Setup:** set `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_TRACING_ENVIRONMENT` (e.g. `live-lab-yourname`). Langfuse keys are per project, not per env, so the env name is what separates your calls.
+  - Hosted prod writes to env `live-lab`, staging to `live-lab-staging`.
+- **One call is one trace:**
+  - root `web_live_call`, with metadata `call_sid`, `person_id`, `voice_model`, `trace_mode`, …
+  - events `caller_said`, `assistant_said`, `live_delegation`, `live_append` (`kind` = thinking/commentary/instructions), `assistant_hangup`, `live_system_prompt`
+  - for each delegation, `phone_tool_call` → `commander_turn` (the client's turn)
+- **Open a call in Trace Lab:** `https://trace.stevinhq.com/run/<trace_id>?env=<env>`.
+- **Transcripts:** they are redacted by default. `LIVE_LAB_REALTIME_TRACE_MODE=full` keeps them verbatim.
+
+## Configuration
+
+| Variable | Default | |
+| --- | --- | --- |
+| `OPENAI_API_KEY` | — | GPT-Live key (required) |
+| `LIVE_LAB_CLIENT` | `echo` | delegation client |
+| `LIVE_LAB_ASSISTANT_NAME` | none | default assistant name |
+| `LIVE_LAB_REALTIME_VOICE` | `marin` | GPT-Live voice |
+| `LIVE_LAB_REALTIME_TRACE_MODE` | `redacted` | `metadata` / `redacted` / `full` |
+| `LIVE_LAB_JOURNAL_DIR` | off | write each call's journal (what the model was told) to JSONL |
+| `LANGFUSE_*` | off | see Traces |
+
+## Deploy (Cloudflare)
+
+- **Shape:** a Worker (`worker/index.ts`) handles login and forwards to the FastAPI app in a Cloudflare Container (`Dockerfile`, port 8080).
+  - Each deploy starts a fresh container, so calls already in progress on the old one finish.
+  - An idle container sleeps after 30 minutes.
+- **CD:** pull requests deploy to staging (`.github/workflows/staging.yml`), and `main` deploys to prod (`deploy.yml`). Both need the repo secret `CLOUDFLARE_API_TOKEN`.
+- **Worker secrets**, per env (`--env staging` for staging): `OPENAI_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `SESSION_SECRET`, `LAB_USERS`.
+- **Accounts:** `LAB_USERS` is a JSON map of username to PBKDF2 hash. Secrets can't be read back, so whoever manages accounts keeps `users.json`.
+  ```bash
+  python scripts/add_user.py alice users.json > users.new && mv users.new users.json   # prompts for a password
+  npx wrangler secret put LAB_USERS [--env staging] < users.json
+  ```
+  Removing a user from the JSON signs them out on their next request.
 
 ## Layout
 
-- `src/live_lab/channels/voice/gpt_live/` — the GPT-Live bridge, copied from Hidden Layer (see `SYNC.md`).
-- `src/live_lab/clients/` — delegation clients. `echo` answers every delegation with the request.
-- `src/live_lab/app.py` — the web page, one-time admission, and the control socket.
+- `src/live_lab/app.py` — the page, one-time call admission, the control socket, and `LabBridge`, which adds the editable prompt.
+- `src/live_lab/channels/voice/gpt_live/` — the GPT-Live bridge, copied from Hidden Layer. `SYNC.md` lists the source commit and local changes.
+- `src/live_lab/clients/` — delegation clients.
+- `src/live_lab/prompts/live_voice.txt` — the default system prompt.
+- `worker/`, `wrangler.jsonc`, `Dockerfile` — the Cloudflare deploy.
 
 ## Develop
 
 ```bash
 uv run ruff check src tests
 uv run pytest -q
+npm ci && npx tsc --noEmit   # Worker
 ```

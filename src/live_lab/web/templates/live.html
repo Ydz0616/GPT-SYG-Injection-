@@ -7,6 +7,9 @@
 <link rel="stylesheet" href="/static/app.css">
 <link rel="stylesheet" href="/static/live.css">
 <style>.main { margin-left: 0; } .lab-meta { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.lab-prompt { margin-top: 12px; padding: 10px 14px; } .lab-prompt summary { cursor: pointer; font-weight: 600; }
+.lab-prompt textarea { width: 100%; min-height: 320px; margin-top: 8px; font: 12px/1.5 ui-monospace, monospace; padding: 8px; box-sizing: border-box; border: 1px solid var(--line, #ccc); border-radius: 6px; background: transparent; color: inherit; }
+.lab-prompt p { font-size: 12px; opacity: .75; margin: 6px 0; }
 .lab-meta input { font: inherit; font-size: 13px; padding: 3px 8px; border: 1px solid var(--line, #ccc); border-radius: 6px; background: transparent; color: inherit; }</style>
 <script>window.__I18N_ALL__ = {{ i18n | safe }};</script>
 <script src="/static/lab.js"></script>
@@ -22,12 +25,19 @@
     <div class="lab-meta mono">
       <label>Your name <input id="lab-name" type="text" maxlength="60" placeholder="optional" value="{{ user }}"></label>
       {% if user %}<a href="/auth/logout">Sign out ({{ user }})</a>{% endif %}
+      <label>Assistant name <input id="lab-assistant" type="text" maxlength="60" placeholder="none" value="{{ assistant_name }}"></label>
       <span>model <b>{{ live_model }}</b></span>
       <span>client <b>{{ client }}</b></span>
-      <span>append policy <b>{{ append_policy }}</b></span>
       <span>trace <b>{{ trace_env }}</b></span>
     </div>
   </div>
+
+  <details class="card lab-prompt">
+    <summary>System prompt</summary>
+    <p>Used for your next call; edits stay in this browser. The server appends the assistant name, the caller's name and a few fixed delegation notes after it (<code>GptLiveBridge._live_session</code>). The exact text sent is in each trace as the <code>live_system_prompt</code> event.</p>
+    <textarea id="lab-prompt" spellcheck="false">{{ default_prompt }}</textarea>
+    <button class="btn" id="lab-prompt-reset" type="button">Reset to default</button>
+  </details>
 
   <div class="card live-chat">
     <ol class="live-log" id="live-log" aria-live="polite">
@@ -54,7 +64,7 @@
 </div></main>
 <script>
   (() => {
-    const t = (k, v) => window.t(k, { name: "{{ assistant_name }}", ...v });
+    const t = (k, v) => window.t(k, { name: "{{ assistant_name or 'Assistant' }}", ...v });
     const set = (id, key) => { const n = document.getElementById(id); if (n && !n.textContent.trim()) n.textContent = t(key); };
     set("live-log-empty", "live.transcript_empty");
     set("live-hint", "live.hint.idle");

@@ -16,7 +16,7 @@ Copied from `SeekMi-Technologies/Hidden_Layer_Internal` at `e0a3b8d6fd1bcef0f9b6
 | `core/progress.py` | same | none |
 | `prompts/__init__.py`, `prompts/live_voice.txt` | same | none |
 | `trace.py` | same | model-pricing patch and psycopg pool type removed |
-| `web/static/live.js`, `live.css`, `app.css` | `console/static/…` | none |
+| `web/static/live.js`, `live.css`, `app.css` | `console/static/…` | `live.js`: assistant name read per use, default `Assistant` |
 
 Lab-only stand-ins for HL modules the bridge imports:
 

@@ -10,7 +10,7 @@ import os
 import secrets
 import time
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -20,12 +20,35 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from loguru import logger
 
-from . import clients, trace
+from . import clients, prompts, trace
 from .channels.voice import gpt_live
 from .config import Settings
 
 WEB = Path(__file__).parent / "web"
 PERSON_ID = "local"
+MAX_PROMPT_CHARS = 20_000
+
+
+def with_system_prompt(instructions: str, default: str, custom: str) -> str:
+    """Swap the editable base prompt (prompts/live_voice.txt) for the caller's version,
+    keeping the per-call context the bridge appends after it."""
+    if not custom.strip() or custom == default or not instructions.startswith(default):
+        return instructions
+    return custom + instructions[len(default):]
+
+
+@dataclass
+class LabBridge(gpt_live.GptLiveBridge):
+    system_prompt: str = field(default="", kw_only=True)
+
+    def _live_session(self) -> dict:
+        session = super()._live_session()
+        base = session["instructions"]
+        session["instructions"] = with_system_prompt(base, prompts.load("live_voice"), self.system_prompt)
+        self._mark("live_system_prompt", instructions=session["instructions"],
+                   edited=session["instructions"] != base,
+                   assistant_name=self.root.settings.phone_assistant_name)
+        return session
 
 
 @dataclass
@@ -35,6 +58,8 @@ class Admission:
     expires: float
     name: str
     user: str
+    assistant_name: str = ""
+    system_prompt: str = ""
 
 
 def _hash(token: str) -> str:
@@ -76,11 +101,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/live", response_class=HTMLResponse)
     async def live_page(request: Request):
         return templates.TemplateResponse(request, "live.html", {
-            "assistant_name": settings.phone_assistant_name or "Ola",
+            "assistant_name": settings.phone_assistant_name,
+            "default_prompt": prompts.load("live_voice"),
             "live_ready": settings.live_configured,
             "live_model": settings.live_model,
             "client": settings.client,
-            "append_policy": "hl-current",
             "trace_env": os.environ.get("LANGFUSE_TRACING_ENVIRONMENT", "default")
             if settings.langfuse_configured else "off",
             "i18n": i18n,
@@ -92,6 +117,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not settings.live_configured:
             raise HTTPException(503, "live_not_configured")
         body = await request.json() if await request.body() else {}
+        system_prompt = str(body.get("system_prompt") or "")
+        if len(system_prompt) > MAX_PROMPT_CHARS:
+            raise HTTPException(400, f"system prompt is over {MAX_PROMPT_CHARS} characters")
         now = time.monotonic()
         for sid in [s for s, a in app.state.admissions.items() if a.expires < now]:
             app.state.admissions.pop(sid, None)
@@ -100,7 +128,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         token = secrets.token_urlsafe(32)
         app.state.admissions[call_sid] = Admission(
             stream_sid, _hash(token), now + settings.admit_seconds,
-            str(body.get("name") or user_of(request))[:60], user_of(request))
+            str(body.get("name") or user_of(request))[:60], user_of(request),
+            str(body.get("assistant_name") or "").strip()[:60], system_prompt)
         return {"call_sid": call_sid, "stream_sid": stream_sid, "token": token,
                 "expires_in": settings.admit_seconds}
 
@@ -128,10 +157,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 or not isinstance(offer_sdp, str) or not offer_sdp.strip()):
             await websocket.close(code=1008)
             return
-        bridge = gpt_live.GptLiveBridge(
-            root=app.state.root, control=websocket, call_sid=call_sid,
+        call_settings = settings.model_copy(
+            update={"phone_assistant_name": admission.assistant_name or settings.phone_assistant_name})
+        bridge = LabBridge(
+            root=SimpleNamespace(settings=call_settings, pool=None, pipeline=None), control=websocket, call_sid=call_sid,
             stream_sid=admission.stream_sid, person_id=admission.user or PERSON_ID, handler=app.state.client,
             caller_name=admission.name, offer_sdp=offer_sdp, decision_authorized=lambda: True,
+            system_prompt=admission.system_prompt,
         )
         reason = "bridge_error"
         try:

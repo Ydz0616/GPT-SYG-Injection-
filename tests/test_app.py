@@ -75,3 +75,26 @@ def test_admission_is_bound_to_the_signed_in_user():
 def test_healthz():
     with _client() as client:
         assert client.get("/healthz").json()["ok"] is True
+
+
+def test_page_exposes_the_system_prompt_and_has_no_default_name():
+    from live_lab import prompts
+    with _client() as client:
+        page = client.get("/live").text
+    assert 'id="lab-prompt"' in page and prompts.load("live_voice")[:80] in page
+    assert "Ola" not in page
+
+
+def test_custom_system_prompt_replaces_only_the_base():
+    from live_lab.app import with_system_prompt
+    full = "BASE PROMPT\n\nCaller: Ada."
+    assert with_system_prompt(full, "BASE PROMPT", "Be terse.") == "Be terse.\n\nCaller: Ada."
+    assert with_system_prompt(full, "BASE PROMPT", "") == full
+    assert with_system_prompt(full, "OTHER", "Be terse.") == full
+
+
+def test_oversized_system_prompt_is_rejected():
+    from live_lab.app import MAX_PROMPT_CHARS
+    with _client() as client:
+        r = client.post("/api/live/session", json={"system_prompt": "x" * (MAX_PROMPT_CHARS + 1)})
+    assert r.status_code == 400

@@ -30,7 +30,8 @@ class Settings(BaseSettings):
     realtime_trace_mode: Literal["metadata", "redacted", "full"] = "redacted"
     realtime_name_pronunciations: dict[str, str] = {}
     realtime_audio_recording_enabled: bool = False
-    phone_assistant_name: str = "Ola"
+    phone_assistant_name: str = Field(
+        default="", validation_alias=AliasChoices("LIVE_LAB_ASSISTANT_NAME", "LIVE_LAB_PHONE_ASSISTANT_NAME"))
     phone_live_max_seconds: int = Field(default=0, ge=0, le=86400)
     admit_seconds: int = Field(default=60, ge=10, le=300)
 
