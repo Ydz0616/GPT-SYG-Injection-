@@ -109,9 +109,8 @@ class _Steps:
                 return
             self._seen.add(step.key)
             self._last_at = now
-            self._owner._spawn(self._owner._send(
-                "progress", self._job.delegation_id,
-                request=title_of(self._job.request), step=step_words(step.name)))
+            self._owner._spawn(self._owner._progress(
+                self._job, request=title_of(self._job.request), step=step_words(step.name)))
         except Exception as exc:
             logger.warning("Live progress step dropped: {}", type(exc).__name__)
 
@@ -157,6 +156,12 @@ class ClientDelegator:
         channel, text = self.policy.render(moment, **values)
         if channel != "none":
             await self.bridge._append(channel, text, delegation_id=delegation_id, moment=moment)
+
+    async def _progress(self, job: live_work.Job, **values: str) -> None:
+        """A step is sent from its own task; once the result has gone, a late "not
+        finished yet" would contradict it, so it is dropped."""
+        if _active(job):
+            await self._send("progress", job.delegation_id, **values)
 
     def _spawn(self, coro: Any) -> None:
         task = asyncio.create_task(coro)
