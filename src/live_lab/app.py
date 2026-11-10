@@ -27,6 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from . import clients, policy, prompts, trace
 from .channels.voice import gpt_live
+from .clients import scripted
 from .config import Settings
 
 WEB = Path(__file__).parent / "web"
@@ -52,6 +53,7 @@ def with_system_prompt(instructions: str, default: str, custom: str) -> str:
 class LabBridge(gpt_live.GptLiveBridge):
     system_prompt: str = field(default="", kw_only=True)
     append_policy: policy.AppendPolicy = field(default=policy.HL_CURRENT, kw_only=True)
+    client_script: scripted.Script = field(default=scripted.DEFAULT, kw_only=True)
 
     def _live_session(self) -> dict:
         session = super()._live_session()
@@ -67,6 +69,7 @@ class LabBridge(gpt_live.GptLiveBridge):
                    edited=instructions != base,
                    assistant_name=self.root.settings.phone_assistant_name)
         self._mark("live_append_policy", preset=p.preset, edited=p.edited(), policy=p.model_dump())
+        self._mark("live_client_script", client=scripted.NAME, script=self.client_script.model_dump())
         return session
 
 
@@ -80,6 +83,7 @@ class Admission:
     assistant_name: str = ""
     system_prompt: str = ""
     append_policy: policy.AppendPolicy = policy.HL_CURRENT
+    client_script: scripted.Script = scripted.DEFAULT
 
 
 def _hash(token: str) -> str:
@@ -124,6 +128,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "assistant_name": settings.phone_assistant_name,
             "default_prompt": prompts.load("live_voice"),
             "presets": {name: p.model_dump() for name, p in policy.PRESETS.items()},
+            "default_script": scripted.DEFAULT.model_dump(),
             "build": settings.build_sha[:12] or "dev",
             "live_ready": settings.live_configured,
             "speech_ready": bool(settings.realtime_api_key or settings.elevenlabs_api_key),
@@ -212,6 +217,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             problems = "; ".join(f"{'.'.join(map(str, e['loc'])) or 'policy'}: {e['msg']}"
                                  for e in exc.errors())
             raise HTTPException(400, f"append policy: {problems}") from None
+        try:
+            client_script = (scripted.Script.model_validate(body["client_script"])
+                             if body.get("client_script") else scripted.DEFAULT)
+        except ValidationError as exc:
+            problems = "; ".join(f"{'.'.join(map(str, e['loc'])) or 'script'}: {e['msg']}"
+                                 for e in exc.errors())
+            raise HTTPException(400, f"client script: {problems}") from None
         now = time.monotonic()
         for sid in [s for s, a in app.state.admissions.items() if a.expires < now]:
             app.state.admissions.pop(sid, None)
@@ -221,7 +233,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.admissions[call_sid] = Admission(
             stream_sid, _hash(token), now + settings.admit_seconds,
             str(body.get("name") or user_of(request))[:60], user_of(request),
-            str(body.get("assistant_name") or "").strip()[:60], system_prompt, append_policy)
+            str(body.get("assistant_name") or "").strip()[:60], system_prompt, append_policy, client_script)
         return {"call_sid": call_sid, "stream_sid": stream_sid, "token": token,
                 "expires_in": settings.admit_seconds}
 
@@ -253,9 +265,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             update={"phone_assistant_name": admission.assistant_name or settings.phone_assistant_name})
         bridge = LabBridge(
             root=SimpleNamespace(settings=call_settings, pool=None, pipeline=None), control=websocket, call_sid=call_sid,
-            stream_sid=admission.stream_sid, person_id=admission.user or PERSON_ID, handler=app.state.client,
+            stream_sid=admission.stream_sid, person_id=admission.user or PERSON_ID, handler=app.state.client(admission.client_script),
             caller_name=admission.name, offer_sdp=offer_sdp, decision_authorized=lambda: True,
             system_prompt=admission.system_prompt, append_policy=admission.append_policy,
+            client_script=admission.client_script,
             trace_metadata={"client": settings.client, "append_policy": admission.append_policy.preset,
                             "append_policy_edited": str(admission.append_policy.edited()).lower()},
         )
