@@ -98,3 +98,15 @@ def test_oversized_system_prompt_is_rejected():
     with _client() as client:
         r = client.post("/api/live/session", json={"system_prompt": "x" * (MAX_PROMPT_CHARS + 1)})
     assert r.status_code == 400
+
+
+def test_bad_append_policy_is_a_400_and_presets_render():
+    from live_lab import policy
+    data = policy.HL_CURRENT.model_dump()
+    data["result"]["channel"] = "shout"
+    with _client() as client:
+        assert client.post("/api/live/session", json={"append_policy": data}).status_code == 400
+        assert client.post("/api/live/session", json={"append_policy": policy.HL_CURRENT.model_dump()}
+                           ).status_code == 200
+        page = client.get("/live").text
+    assert 'id="lab-policy"' in page and "instructions-result" in page

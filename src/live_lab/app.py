@@ -19,8 +19,9 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from loguru import logger
+from pydantic import ValidationError
 
-from . import clients, prompts, trace
+from . import clients, policy, prompts, trace
 from .channels.voice import gpt_live
 from .config import Settings
 
@@ -40,14 +41,22 @@ def with_system_prompt(instructions: str, default: str, custom: str) -> str:
 @dataclass
 class LabBridge(gpt_live.GptLiveBridge):
     system_prompt: str = field(default="", kw_only=True)
+    append_policy: policy.AppendPolicy = field(default=policy.HL_CURRENT, kw_only=True)
 
     def _live_session(self) -> dict:
         session = super()._live_session()
         base = session["instructions"]
-        session["instructions"] = with_system_prompt(base, prompts.load("live_voice"), self.system_prompt)
-        self._mark("live_system_prompt", instructions=session["instructions"],
-                   edited=session["instructions"] != base,
+        instructions = with_system_prompt(base, prompts.load("live_voice"), self.system_prompt)
+        p = self.append_policy
+        if p.session_note != policy.HL_SESSION_NOTE and instructions.endswith(policy.HL_SESSION_NOTE):
+            instructions = instructions[:-len(policy.HL_SESSION_NOTE)] + p.session_note
+        session["instructions"] = instructions
+        if p.ack_delay_ms is not None:
+            session["delegation"] = {**session["delegation"], "acknowledgement_delay_ms": p.ack_delay_ms}
+        self._mark("live_system_prompt", instructions=instructions,
+                   edited=instructions != base,
                    assistant_name=self.root.settings.phone_assistant_name)
+        self._mark("live_append_policy", preset=p.preset, edited=p.edited(), policy=p.model_dump())
         return session
 
 
@@ -60,6 +69,7 @@ class Admission:
     user: str
     assistant_name: str = ""
     system_prompt: str = ""
+    append_policy: policy.AppendPolicy = policy.HL_CURRENT
 
 
 def _hash(token: str) -> str:
@@ -103,6 +113,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return templates.TemplateResponse(request, "live.html", {
             "assistant_name": settings.phone_assistant_name,
             "default_prompt": prompts.load("live_voice"),
+            "presets": {name: p.model_dump() for name, p in policy.PRESETS.items()},
             "live_ready": settings.live_configured,
             "live_model": settings.live_model,
             "client": settings.client,
@@ -120,6 +131,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         system_prompt = str(body.get("system_prompt") or "")
         if len(system_prompt) > MAX_PROMPT_CHARS:
             raise HTTPException(400, f"system prompt is over {MAX_PROMPT_CHARS} characters")
+        try:
+            append_policy = (policy.AppendPolicy.model_validate(body["append_policy"])
+                             if body.get("append_policy") else policy.HL_CURRENT)
+        except ValidationError as exc:
+            problems = "; ".join(f"{'.'.join(map(str, e['loc'])) or 'policy'}: {e['msg']}"
+                                 for e in exc.errors())
+            raise HTTPException(400, f"append policy: {problems}") from None
         now = time.monotonic()
         for sid in [s for s, a in app.state.admissions.items() if a.expires < now]:
             app.state.admissions.pop(sid, None)
@@ -129,7 +147,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.admissions[call_sid] = Admission(
             stream_sid, _hash(token), now + settings.admit_seconds,
             str(body.get("name") or user_of(request))[:60], user_of(request),
-            str(body.get("assistant_name") or "").strip()[:60], system_prompt)
+            str(body.get("assistant_name") or "").strip()[:60], system_prompt, append_policy)
         return {"call_sid": call_sid, "stream_sid": stream_sid, "token": token,
                 "expires_in": settings.admit_seconds}
 
@@ -163,7 +181,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             root=SimpleNamespace(settings=call_settings, pool=None, pipeline=None), control=websocket, call_sid=call_sid,
             stream_sid=admission.stream_sid, person_id=admission.user or PERSON_ID, handler=app.state.client,
             caller_name=admission.name, offer_sdp=offer_sdp, decision_authorized=lambda: True,
-            system_prompt=admission.system_prompt,
+            system_prompt=admission.system_prompt, append_policy=admission.append_policy,
+            trace_metadata={"client": settings.client, "append_policy": admission.append_policy.preset,
+                            "append_policy_edited": str(admission.append_policy.edited()).lower()},
         )
         reason = "bridge_error"
         try:
