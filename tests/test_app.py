@@ -109,4 +109,4 @@ def test_bad_append_policy_is_a_400_and_presets_render():
         assert client.post("/api/live/session", json={"append_policy": policy.HL_CURRENT.model_dump()}
                            ).status_code == 200
         page = client.get("/live").text
-    assert 'id="lab-policy"' in page and "instructions-result" in page
+    assert 'id="lab-policy"' in page and "session.instructions.append" in page

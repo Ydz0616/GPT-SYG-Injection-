@@ -49,34 +49,31 @@ Progress goes through `msg.progress.step(...)`; the result is the returned `Hand
 
 ## Append policy
 
-The "Append policy" panel on the page sets, for your next call, how the client's replies reach GPT-Live (`src/live_lab/policy.py`). Each moment gets a `session.*.append` channel (`thinking`, `commentary`, `instructions`, or `none` to send nothing) and a template:
+The "Append policy" panel on the page sets, for your next call, which `session.*.append` event carries the client's result to GPT-Live (`src/live_lab/policy.py`):
+
+- `session.commentary.append`: what Hidden Layer does today, and the default. GPT-Live says it aloud.
+- `session.thinking.append`: quiet context. Tests whether the model brings the result up by itself.
+- `session.instructions.append`: an instruction to tell the caller.
+
+Each choice comes with a result text (`{request}`, `{output}`) and a session note, which replaces the bridge's fixed "results come back through commentary" line so the prompt matches the channel. Both can be edited.
+
+"Other appends" covers the rest of the client's appends, each with a channel (or `none`) and a text. Their defaults are what HL does:
 
 | Moment | When | Placeholders |
 | --- | --- | --- |
-| `ack` | `session.delegation.created` arrives (`thinking` or `none`) | none |
+| `ack` | `session.delegation.created` arrives. `thinking` sends the empty ack from the OpenAI guide; `acknowledgement_delay_ms` goes on the session. | none |
 | `progress` | the client reports a step, at most every `min_gap_s` | `{request}`, `{step}` |
-| `result` | the client returns | `{request}`, `{output}` |
 | `failure` | the client raises | `{request}` |
 | `missed` | no caller transcript to delegate | none |
 
-Two more fields:
-- `session_note` replaces the bridge's fixed "results come back through commentary" line at the end of the session instructions, so the prompt can match the channels.
-- `ack_delay_ms` sets the session's `delegation.acknowledgement_delay_ms`. Leave it empty to not send one.
-
-Presets:
-- `hl-current`: Hidden Layer's behaviour today, and the default.
-- `docs`: the OpenAI live-delegation guide. An empty `thinking` ack with an 800 ms delay, then a `commentary` result.
-- `instructions-result`: the result goes as `instructions`.
-- `thinking-only`: the result also goes as `thinking`, to see whether the model brings it up by itself.
-
-Editing a preset marks it "(edited)"; "Reset to preset" undoes that. Edits stay in the browser. A template with an unknown placeholder is rejected with a 400 before the call starts. The status board, the goodbye and `_tell_model` are not part of the policy.
+Edits stay in the browser and show "(edited)"; "Reset" undoes them. A text with an unknown placeholder is rejected with a 400 before the call starts. The status board, the goodbye and `_tell_model` are not part of the policy.
 
 ## Traces
 
 - **Setup:** set `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_TRACING_ENVIRONMENT` (e.g. `live-lab-yourname`). Langfuse keys are per project, not per env, so the env name is what separates your calls.
   - Hosted prod writes to env `live-lab`, staging to `live-lab-staging`.
 - **One call is one trace:**
-  - root `web_live_call`, with metadata `call_sid`, `person_id`, `voice_model`, `trace_mode`, `client`, `append_policy` (preset name), `append_policy_edited`, …
+  - root `web_live_call`, with metadata `call_sid`, `person_id`, `voice_model`, `trace_mode`, `client`, `append_policy` (the result's channel), `append_policy_edited`, …
   - events `caller_said`, `assistant_said`, `live_delegation`, `live_append` (`kind` = thinking/commentary/instructions; `moment` = ack/progress/result/failure/missed for policy appends), `assistant_hangup`, `live_system_prompt`, `live_append_policy` (the full policy)
   - for each delegation, `phone_tool_call` → `commander_turn` (the client's turn)
 - **Open a call in Trace Lab:** `https://trace.stevinhq.com/run/<trace_id>?env=<env>`.

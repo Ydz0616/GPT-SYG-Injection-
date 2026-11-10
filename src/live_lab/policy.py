@@ -1,5 +1,5 @@
 """Append policies: which `session.*.append` channel, and what text, the client's ack,
-progress, result and failures reach GPT-Live through. `hl-current` is Hidden Layer's
+progress, result and failures reach GPT-Live through. `commentary` is Hidden Layer's
 hard-coded behaviour; the others are starting points to edit from the page."""
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ class Ack(Moment):
 
 class AppendPolicy(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    preset: str = Field(default="hl-current", max_length=60)
+    preset: str = Field(default="commentary", max_length=60)
     ack: Ack
     progress: Progress
     result: Moment
@@ -86,7 +86,7 @@ _FAILED = ("I couldn't finish that request. No completion is verified; check its
 _MISSED = "I missed the request. Please say it again."
 
 HL_CURRENT = AppendPolicy(
-    preset="hl-current",
+    preset="commentary",
     ack=Ack(channel="none"),
     progress=Progress(channel="thinking", template=_PROGRESS),
     result=Moment(channel="commentary", template="{output}"),
@@ -94,21 +94,20 @@ HL_CURRENT = AppendPolicy(
     missed=Moment(channel="commentary", template=_MISSED),
 )
 
+# Keyed by the channel the client's result is appended on; `commentary` is HL today.
 PRESETS: dict[str, AppendPolicy] = {p.preset: p for p in (
     HL_CURRENT,
     HL_CURRENT.model_copy(update={
-        "preset": "docs", "ack": Ack(channel="thinking"), "ack_delay_ms": 800}),
+        "preset": "thinking",
+        "result": Moment(channel="thinking", template='Result for "{request}": {output}'),
+        "session_note": HL_SESSION_NOTE.replace(
+            "through commentary; thinking may contain progress but is not proof of a "
+            "completed action", "through thinking; bring them up with the caller yourself")}),
     HL_CURRENT.model_copy(update={
-        "preset": "instructions-result",
+        "preset": "instructions",
         "result": Moment(channel="instructions",
                          template='The backend finished "{request}". Tell the caller now, in your '
                                   "own words and their language: {output}"),
         "session_note": HL_SESSION_NOTE.replace(
             "through commentary", "through instructions telling you what to say")}),
-    HL_CURRENT.model_copy(update={
-        "preset": "thinking-only",
-        "result": Moment(channel="thinking", template='Result for "{request}": {output}'),
-        "session_note": HL_SESSION_NOTE.replace(
-            "through commentary; thinking may contain progress but is not proof of a "
-            "completed action", "through thinking; bring them up with the caller yourself")}),
 )}

@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GPT-Live Lab</title>
-<link rel="stylesheet" href="/static/app.css">
-<link rel="stylesheet" href="/static/live.css">
+<link rel="stylesheet" href="/static/app.css?v={{ build }}">
+<link rel="stylesheet" href="/static/live.css?v={{ build }}">
 <style>.main { margin-left: 0; } .lab-meta { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
 .lab-prompt { margin-top: 12px; padding: 10px 14px; } .lab-prompt summary { cursor: pointer; font-weight: 600; }
 .lab-prompt textarea { width: 100%; min-height: 320px; margin-top: 8px; font: 12px/1.5 ui-monospace, monospace; padding: 8px; box-sizing: border-box; border: 1px solid var(--line, #ccc); border-radius: 6px; background: transparent; color: inherit; }
@@ -15,12 +15,13 @@
 .lab-policy-rows th { text-align: left; font-weight: 600; opacity: .7; padding: 4px 6px; }
 .lab-policy-rows td { padding: 4px 6px; vertical-align: top; } .lab-policy-rows td:first-child { white-space: nowrap; }
 .lab-policy-rows textarea { min-height: 44px; margin-top: 0; }
+.lab-policy-more { margin-top: 10px; } .lab-policy-more > summary { font-size: 13px; cursor: pointer; }
 .lab-policy-nums { display: flex; gap: 18px; flex-wrap: wrap; }
 .lab-prompt select, .lab-prompt input[type=number] { font: inherit; font-size: 13px; padding: 3px 6px; border: 1px solid var(--line, #ccc); border-radius: 6px; background: transparent; color: inherit; }
 .lab-prompt input[type=number] { width: 90px; }
 .lab-meta input { font: inherit; font-size: 13px; padding: 3px 8px; border: 1px solid var(--line, #ccc); border-radius: 6px; background: transparent; color: inherit; }</style>
 <script>window.__I18N_ALL__ = {{ i18n | safe }};</script>
-<script src="/static/lab.js"></script>
+<script src="/static/lab.js?v={{ build }}"></script>
 </head>
 <body>
 <main class="main"><div class="wrap">
@@ -49,16 +50,21 @@
 
   <details class="card lab-prompt" id="lab-policy">
     <summary>Append policy <span class="mono" id="lab-policy-state"></span></summary>
-    <p>How the client's replies reach GPT-Live on your next call: a <code>session.*.append</code> channel and a template for each moment (<code>none</code> sends nothing). Edits stay in this browser. Each trace records the policy as the <code>live_append_policy</code> event, and each <code>live_append</code> carries its <code>moment</code>.</p>
-    <label>Preset <select id="lab-policy-preset">{% for name in presets %}<option value="{{ name }}">{{ name }}</option>{% endfor %}</select></label>
-    <table class="lab-policy-rows"><thead><tr><th>Moment</th><th>Channel</th><th>Template</th></tr></thead><tbody id="lab-policy-rows"></tbody></table>
-    <div class="lab-policy-nums">
-      <label>Progress at most every <input id="lab-policy-gap" type="number" min="0" max="60" step="0.5"> s</label>
-      <label><code>acknowledgement_delay_ms</code> <input id="lab-policy-delay" type="number" min="0" max="10000" step="50" placeholder="unset"></label>
-    </div>
-    <label>Session note <span class="hint">(ends the session instructions; say which channel results come on)</span>
-      <textarea id="lab-policy-note" spellcheck="false" style="min-height:90px"></textarea></label>
-    <button class="btn" id="lab-policy-reset" type="button">Reset to preset</button>
+    <p>Which <code>session.*.append</code> event carries the client's result to GPT-Live on your next call. Edits stay in this browser; each trace records the policy as the <code>live_append_policy</code> event and each <code>live_append</code> its <code>moment</code>.</p>
+    <label>Result is sent as <select id="lab-policy-preset">{% for name in presets %}<option value="{{ name }}">session.{{ name }}.append{{ " (HL default)" if name == "commentary" else "" }}</option>{% endfor %}</select></label>
+    <label>Result text <span class="hint">({request}, {output})</span>
+      <textarea id="lab-policy-result" spellcheck="false" style="min-height:44px"></textarea></label>
+    <label>Session note <span class="hint">(ends the session instructions; tells the model where results come from)</span>
+      <textarea id="lab-policy-note" spellcheck="false" style="min-height:70px"></textarea></label>
+    <details class="lab-policy-more">
+      <summary>Other appends (ack, progress, failure)</summary>
+      <table class="lab-policy-rows"><thead><tr><th>Moment</th><th>Sent as</th><th>Text</th></tr></thead><tbody id="lab-policy-rows"></tbody></table>
+      <div class="lab-policy-nums">
+        <label>Progress at most every <input id="lab-policy-gap" type="number" min="0" max="60" step="0.5"> s</label>
+        <label><code>acknowledgement_delay_ms</code> <input id="lab-policy-delay" type="number" min="0" max="10000" step="50" placeholder="unset"></label>
+      </div>
+    </details>
+    <button class="btn" id="lab-policy-reset" type="button">Reset</button>
   </details>
   <script>window.__LAB_PRESETS__ = {{ presets | tojson }};</script>
 
@@ -96,6 +102,6 @@
     document.getElementById("live-state").textContent = t("live.state.idle");
   })();
 </script>
-<script src="/static/live.js"></script>
+<script src="/static/live.js?v={{ build }}"></script>
 </body>
 </html>

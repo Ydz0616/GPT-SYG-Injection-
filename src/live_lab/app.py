@@ -114,6 +114,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "assistant_name": settings.phone_assistant_name,
             "default_prompt": prompts.load("live_voice"),
             "presets": {name: p.model_dump() for name, p in policy.PRESETS.items()},
+            "build": settings.build_sha[:12] or "dev",
             "live_ready": settings.live_configured,
             "live_model": settings.live_model,
             "client": settings.client,
