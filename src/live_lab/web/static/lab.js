@@ -20,7 +20,8 @@ async function api(method, path, body) {
   if (body !== undefined) {
     const val = (id) => { const n = document.getElementById(id); return n ? n.value : ""; };
     opts.body = JSON.stringify({ ...body, name: val("lab-name").trim(),
-      assistant_name: val("lab-assistant").trim(), system_prompt: val("lab-prompt") });
+      assistant_name: val("lab-assistant").trim(), system_prompt: val("lab-prompt"),
+      append_policy: window.labPolicy ? window.labPolicy() : undefined });
   }
   const r = await fetch(path, opts);
   const data = await r.json().catch(() => ({}));
@@ -135,4 +136,65 @@ document.addEventListener("DOMContentLoaded", () => {
     if (url) URL.revokeObjectURL(url);
   });
   update();
+});
+
+// The append-policy panel: a preset, then per moment a channel and a template.
+document.addEventListener("DOMContentLoaded", () => {
+  const presets = window.__LAB_PRESETS__;
+  const rows = document.getElementById("lab-policy-rows");
+  if (!presets || !rows) return;
+  const MOMENTS = [
+    ["ack", "Delegation created", ["thinking", "none"], ""],
+    ["progress", "Client step", null, "{request} {step}"],
+    ["result", "Result", null, "{request} {output}"],
+    ["failure", "Failure", null, "{request}"],
+    ["missed", "Request not heard", null, ""],
+  ];
+  const CHANNELS = ["thinking", "commentary", "instructions", "none"];
+  const $ = (id) => document.getElementById(id);
+  const preset = $("lab-policy-preset"), gap = $("lab-policy-gap"), delay = $("lab-policy-delay"),
+    note = $("lab-policy-note"), state = $("lab-policy-state");
+  const fields = {};
+  for (const [key, label, channels, vars] of MOMENTS) {
+    const tr = document.createElement("tr");
+    const sel = document.createElement("select");
+    for (const c of channels || CHANNELS) sel.append(new Option(c, c));
+    const tpl = document.createElement("textarea");
+    tpl.spellcheck = false;
+    tpl.placeholder = vars ? `placeholders: ${vars}` : "no placeholders";
+    const name = el("td", "", label);
+    const chan = el("td"); chan.append(sel);
+    const text = el("td"); text.append(tpl);
+    tr.append(name, chan, text);
+    rows.append(tr);
+    fields[key] = { sel, tpl };
+  }
+  const read = () => {
+    const p = { preset: preset.value, session_note: note.value,
+      ack_delay_ms: delay.value === "" ? null : Number(delay.value) };
+    for (const [key] of MOMENTS) p[key] = { channel: fields[key].sel.value, template: fields[key].tpl.value };
+    p.progress.min_gap_s = Number(gap.value || 0);
+    return p;
+  };
+  const same = (a, b) => JSON.stringify({ ...a, preset: "" }) === JSON.stringify({ ...b, preset: "" });
+  const show = (p) => {
+    preset.value = p.preset in presets ? p.preset : "hl-current";
+    for (const [key] of MOMENTS) { fields[key].sel.value = p[key].channel; fields[key].tpl.value = p[key].template; }
+    gap.value = p.progress.min_gap_s; delay.value = p.ack_delay_ms == null ? "" : p.ack_delay_ms;
+    note.value = p.session_note;
+  };
+  const refresh = () => {
+    const p = read();
+    state.textContent = `${p.preset}${same(p, presets[p.preset]) ? "" : " (edited)"}`;
+    try { localStorage.setItem("lab.policy", JSON.stringify(p)); } catch (_) { /* private mode */ }
+  };
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem("lab.policy") || "null"); } catch (_) { saved = null; }
+  try { show(saved && saved.result ? saved : presets["hl-current"]); } catch (_) { show(presets["hl-current"]); }
+  refresh();
+  $("lab-policy").addEventListener("input", refresh);
+  $("lab-policy").addEventListener("change", refresh);
+  preset.addEventListener("change", () => { show(presets[preset.value]); refresh(); });
+  $("lab-policy-reset").addEventListener("click", () => { show(presets[preset.value]); refresh(); });
+  window.labPolicy = read;
 });

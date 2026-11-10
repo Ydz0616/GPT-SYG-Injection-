@@ -18,12 +18,12 @@ from loguru import logger
 from .... import tasks
 from ....core.progress import Step
 from ....interaction_log import InteractionJournal, safe_interaction_content
+from ....policy import HL_CURRENT, AppendPolicy
 from .. import live_work
 
 if TYPE_CHECKING:
     from .bridge import GptLiveBridge
 
-PROGRESS_MIN_GAP_S = 2.5     # at most one progress note to the model this often
 TITLE_CHARS = 60
 CONVERSATION_CHARS = 6000    # the transcript history a request carries; older turns drop first
 REUSE_CHARS = 1200           # of each earlier result handed back for reuse
@@ -43,14 +43,11 @@ RETURN = (
     "is unclear, say so and what needs to be checked. Leave lists, ids, links and long "
     "detail out of the reply; the web page keeps the full record."
 )
-RESULT = "{output}"
 TASK_RECEIPT = (
     'Working on "{request}": it has been handed to background task #{task_id}, which is '
     "running now; its result will come back to this call. Not finished yet - you may tell "
     "the caller it is queued, nothing more."
 )
-FAILED = ("I couldn't finish that request. No completion is verified; check its status "
-          "before trying an external action again.")
 GOODBYE = "Say one short goodbye to the caller now, in their language; the call ends after it."
 
 
@@ -108,15 +105,13 @@ class _Steps:
             if step.key in self._seen or step.state not in {"running", "done", ""}:
                 return
             now = time.monotonic()
-            if now - self._last_at < PROGRESS_MIN_GAP_S or not _active(self._job):
+            if now - self._last_at < self._owner.policy.progress.min_gap_s or not _active(self._job):
                 return
             self._seen.add(step.key)
             self._last_at = now
-            self._owner._spawn(self._owner.bridge._append(
-                "thinking",
-                f'Working on "{title_of(self._job.request)}": {step_words(step.name)}. '
-                "Not finished yet.",
-                delegation_id=self._job.delegation_id))
+            self._owner._spawn(self._owner._send(
+                "progress", self._job.delegation_id,
+                request=title_of(self._job.request), step=step_words(step.name)))
         except Exception as exc:
             logger.warning("Live progress step dropped: {}", type(exc).__name__)
 
@@ -152,6 +147,17 @@ class ClientDelegator:
                 self.bridge.root.pool, f"live:{self.bridge.call_sid}", self.bridge.person_id)
         return self._journal
 
+    @property
+    def policy(self) -> AppendPolicy:
+        return getattr(self.bridge, "append_policy", None) or HL_CURRENT
+
+    async def _send(self, moment: str, delegation_id: str | None, **values: str) -> None:
+        """Send one of the client's moments (ack/progress/result/failure/missed) on the
+        channel, and with the text, the call's append policy gives it."""
+        channel, text = self.policy.render(moment, **values)
+        if channel != "none":
+            await self.bridge._append(channel, text, delegation_id=delegation_id, moment=moment)
+
     def _spawn(self, coro: Any) -> None:
         task = asyncio.create_task(coro)
         self.bridge._lookups.add(task)
@@ -162,6 +168,8 @@ class ClientDelegator:
         if self._closed or not delegation_id or delegation_id in self._seen:
             return
         self._seen.add(delegation_id)
+        if self.policy.ack.channel != "none":
+            self._spawn(self._send("ack", delegation_id))
         turn_id = self.bridge._caller_item or self._last_caller_turn or f"heard-{self.bridge._caller_seq}"
         text = self.bridge._caller_text or self._turn_text.get(turn_id, "")
         task = asyncio.create_task(self._run(delegation_id, turn_id, text, offset_ms))
@@ -330,12 +338,12 @@ class ClientDelegator:
         return "The call ends after the goodbye. Reply with nothing but a short goodbye."
 
     # ── the delegated turn ─────────────────────────────────────────────────
-    async def _deliver(self, job: live_work.Job, text: str) -> None:
+    async def _deliver(self, job: live_work.Job, output: str) -> None:
         """Hand the result to the speech model at once; when to say it - now, after the
         caller finishes, or folded into the next turn - is the model's own turn-taking."""
         if self.bridge._call_over or self.bridge._goodbye_at is not None:
             return
-        await self.bridge._append("commentary", text, delegation_id=job.delegation_id)
+        await self._send("result", job.delegation_id, request=title_of(job.request), output=output)
 
     def _task_ids(self) -> set[str]:
         """The caller's background task ids: a new one after a turn is this job's task."""
@@ -413,9 +421,7 @@ class ClientDelegator:
             if not text:
                 self.journal.append("request.clarification", {
                     "delegation_id": delegation_id, "reason": "no_caller_transcript"})
-                await bridge._append(
-                    "commentary", "I missed the request. Please say it again.",
-                    delegation_id=delegation_id)
+                await self._send("missed", delegation_id)
                 return
             job = bridge._work.start(f"client-{delegation_id}", text)
             job.delegation_id, job.caller_turn_id = delegation_id, turn_id
@@ -445,7 +451,7 @@ class ClientDelegator:
                 self.journal.append("result.background", {
                     "job_id": job.id, "task_id": job.task_id,
                     "outcome": "queued_background", "result": output})
-                await self._deliver(job, RESULT.format(request=title_of(text), output=output))
+                await self._deliver(job, output)
                 return
             if bridge._call_over or bridge._goodbye_at is not None:
                 # Nothing can say it any more and the browser has no after-call surface:
@@ -462,7 +468,7 @@ class ClientDelegator:
                 "job_id": job.id, "result": output,
                 "outcome": "needs_hl_approval" if job.outcome == "approval" else "completed_result",
             })
-            await self._deliver(job, RESULT.format(request=title_of(text), output=output))
+            await self._deliver(job, output)
         except asyncio.CancelledError:
             if job is not None:
                 job.outcome, job.state = "cancelled", "delivered"
@@ -475,7 +481,7 @@ class ClientDelegator:
                 "job_id": job.id if job else "", "delegation_id": delegation_id,
                 "error_type": type(exc).__name__})
             if not bridge._call_over:
-                await bridge._append("commentary", FAILED, delegation_id=delegation_id)
+                await self._send("failure", delegation_id, request=title_of(job.request) if job else "")
         finally:
             if job is not None:
                 bridge._notify_work(job)
