@@ -110,3 +110,12 @@ def test_bad_append_policy_is_a_400_and_presets_render():
                            ).status_code == 200
         page = client.get("/live").text
     assert 'id="lab-policy"' in page and "session.instructions.append" in page
+
+
+def test_bad_client_script_is_a_400_and_the_panel_renders():
+    with _client() as client:
+        bad = {"replies": [{"text": "{nope}"}]}
+        assert client.post("/api/live/session", json={"client_script": bad}).status_code == 400
+        ok = {"replies": [{"text": "done {request}", "delay_s": 1, "steps": [{"name": "a", "after_s": 0.5}]}]}
+        assert client.post("/api/live/session", json={"client_script": ok}).status_code == 200
+        assert 'id="lab-script"' in client.get("/live").text

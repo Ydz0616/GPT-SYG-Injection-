@@ -1,19 +1,20 @@
-"""Delegation clients: what answers GPT-Live's delegations. Each is an async handler
-`InboundMessage -> HandlerResult`; the bridge does not know which one it talks to."""
+"""Delegation clients: what answers GPT-Live's delegations. A client is built per call
+from the page's script and is an async handler `InboundMessage -> HandlerResult`; the
+bridge does not know which one it talks to."""
 
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 
 from ..channels.base import HandlerResult, InboundMessage
-from . import echo
+from . import scripted
 
 Client = Callable[[InboundMessage], Awaitable[HandlerResult]]
 
-CLIENTS: dict[str, Client] = {"echo": echo.handle}
+CLIENTS: dict[str, Callable[[scripted.Script], Client]] = {"scripted": scripted.make}
 
 
-def get(name: str) -> Client:
+def get(name: str) -> Callable[[scripted.Script], Client]:
     try:
         return CLIENTS[name]
     except KeyError:

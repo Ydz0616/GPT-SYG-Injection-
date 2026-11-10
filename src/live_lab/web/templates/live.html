@@ -15,6 +15,9 @@
 .lab-policy-rows th { text-align: left; font-weight: 600; opacity: .7; padding: 4px 6px; }
 .lab-policy-rows td { padding: 4px 6px; vertical-align: top; } .lab-policy-rows td:first-child { white-space: nowrap; }
 .lab-policy-rows textarea { min-height: 44px; margin-top: 0; }
+.lab-reply { border-top: 1px solid var(--line, #ddd); padding-top: 8px; margin-top: 8px; }
+.lab-reply-head { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.lab-reply-head b { min-width: 60px; } .lab-reply-head label { margin-top: 0; }
 .lab-policy-more { margin-top: 10px; } .lab-policy-more > summary { font-size: 13px; cursor: pointer; }
 .lab-policy-nums { display: flex; gap: 18px; flex-wrap: wrap; }
 .lab-prompt select, .lab-prompt input[type=number] { font: inherit; font-size: 13px; padding: 3px 6px; border: 1px solid var(--line, #ccc); border-radius: 6px; background: transparent; color: inherit; }
@@ -47,6 +50,15 @@
     <textarea id="lab-prompt" spellcheck="false">{{ default_prompt }}</textarea>
     <button class="btn" id="lab-prompt-reset" type="button">Reset to default</button>
   </details>
+
+  <details class="card lab-prompt" id="lab-script">
+    <summary>Client <span class="mono" id="lab-script-state"></span></summary>
+    <p>What the backend returns on your next call. The 1st delegation gets reply 1, the 2nd reply 2, and the last one repeats. <code>{request}</code> is the caller's task. Steps go out as progress, then the reply comes after its delay. "Fail" makes the client raise; the bridge then sends its backend-failed line. Edits stay in this browser; each trace records them as the <code>live_client_script</code> event.</p>
+    <div id="lab-script-replies"></div>
+    <button class="btn" id="lab-script-add" type="button">Add reply</button>
+    <button class="btn" id="lab-script-reset" type="button">Reset</button>
+  </details>
+  <script>window.__LAB_SCRIPT__ = {{ default_script | tojson }};</script>
 
   <details class="card lab-prompt" id="lab-policy">
     <summary>Append policy <span class="mono" id="lab-policy-state"></span></summary>

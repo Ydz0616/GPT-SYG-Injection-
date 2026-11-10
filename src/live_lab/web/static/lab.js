@@ -21,7 +21,8 @@ async function api(method, path, body) {
     const val = (id) => { const n = document.getElementById(id); return n ? n.value : ""; };
     opts.body = JSON.stringify({ ...body, name: val("lab-name").trim(),
       assistant_name: val("lab-assistant").trim(), system_prompt: val("lab-prompt"),
-      append_policy: window.labPolicy ? window.labPolicy() : undefined });
+      append_policy: window.labPolicy ? window.labPolicy() : undefined,
+      client_script: window.labScript ? window.labScript() : undefined });
   }
   const r = await fetch(path, opts);
   const data = await r.json().catch(() => ({}));
@@ -112,4 +113,60 @@ document.addEventListener("DOMContentLoaded", () => {
   preset.addEventListener("change", () => { show(presets[preset.value]); refresh(); });
   $("lab-policy-reset").addEventListener("click", () => { show(presets[preset.value]); refresh(); });
   window.labPolicy = read;
+});
+
+// The client panel: the scripted backend's replies, one per delegation in order.
+document.addEventListener("DOMContentLoaded", () => {
+  const fallback = window.__LAB_SCRIPT__;
+  const box = document.getElementById("lab-script-replies");
+  if (!fallback || !box) return;
+  const state = document.getElementById("lab-script-state");
+  const stepsText = (steps) => steps.map((s) => `${s.after_s} ${s.name}`).join("\n");
+  const parseSteps = (text) => text.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
+    const m = l.match(/^(\d+(?:\.\d+)?)\s*s?\s+(.+)$/);
+    return m ? { name: m[2], after_s: Number(m[1]) } : { name: l, after_s: 0.5 };
+  });
+  const input = (type, attrs) => Object.assign(document.createElement("input"), { type, ...attrs });
+  const row = (reply) => {
+    const wrap = el("div", "lab-reply");
+    const head = el("div", "lab-reply-head");
+    const title = el("b");
+    const delay = input("number", { min: 0, max: 120, step: 0.5, value: reply.delay_s, className: "r-delay" });
+    const fail = input("checkbox", { checked: reply.fail, className: "r-fail" });
+    const drop = el("button", "btn", "Remove"); drop.type = "button";
+    drop.addEventListener("click", () => { if (box.children.length > 1) { wrap.remove(); save(); } });
+    const dl = el("label", "", "Delay "); dl.append(delay, " s");
+    const fl = el("label"); fl.append(fail, " Fail");
+    head.append(title, dl, fl, drop);
+    const text = el("textarea", "r-text"); text.spellcheck = false; text.value = reply.text;
+    text.placeholder = "reply text; {request} is the caller's task";
+    text.style.minHeight = "44px";
+    const steps = el("textarea", "r-steps"); steps.spellcheck = false; steps.value = stepsText(reply.steps);
+    steps.placeholder = "progress steps, one per line: <seconds> <name>, e.g. 0.5 looking it up";
+    steps.style.minHeight = "36px";
+    wrap.append(head, text, steps);
+    box.append(wrap);
+  };
+  const read = () => ({ replies: [...box.children].map((w) => ({
+    text: w.querySelector(".r-text").value, delay_s: Number(w.querySelector(".r-delay").value || 0),
+    steps: parseSteps(w.querySelector(".r-steps").value), fail: w.querySelector(".r-fail").checked })) });
+  const show = (s) => { box.replaceChildren(); s.replies.forEach(row); };
+  function save() {
+    [...box.children].forEach((w, i) => { w.querySelector("b").textContent = `Reply ${i + 1}`; });
+    const s = read();
+    state.textContent = `${s.replies.length} repl${s.replies.length === 1 ? "y" : "ies"}`;
+    try { localStorage.setItem("lab.script", JSON.stringify(s)); } catch (_) { /* private mode */ }
+  }
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem("lab.script") || "null"); } catch (_) { saved = null; }
+  try { show(saved && saved.replies && saved.replies.length ? saved : fallback); } catch (_) { show(fallback); }
+  save();
+  box.addEventListener("input", save);
+  box.addEventListener("change", save);
+  document.getElementById("lab-script-add").addEventListener("click", () => {
+    const last = read().replies.slice(-1)[0] || fallback.replies[0];
+    row(last); save();
+  });
+  document.getElementById("lab-script-reset").addEventListener("click", () => { show(fallback); save(); });
+  window.labScript = read;
 });

@@ -14,7 +14,7 @@ from live_lab.config import Settings
 def _bridge(append_policy=policy.HL_CURRENT):
     settings = Settings(_env_file=None, realtime_api_key="x")
     bridge = LabBridge(root=SimpleNamespace(settings=settings, pool=None, pipeline=None), control=None,
-                       call_sid=f"WEB{uuid.uuid4().hex}", stream_sid="WSx", person_id="p", handler=clients.get("echo"),
+                       call_sid=f"WEB{uuid.uuid4().hex}", stream_sid="WSx", person_id="p", handler=clients.get("scripted")(),
                        caller_name="Ada", offer_sdp="v=0", decision_authorized=lambda: True,
                        append_policy=append_policy)
     sent = []
@@ -114,16 +114,9 @@ async def test_progress_after_the_result_is_dropped():
     bridge, sent = _bridge()
     job = _job(bridge)
     job.state = "delivered"
-    await bridge._client._progress(job, request="r", step="using echo")
+    await bridge._client._progress(job, request="r", step="looking it up")
     assert sent == []
     job.state = "running"
-    await bridge._client._progress(job, request="r", step="using echo")
+    await bridge._client._progress(job, request="r", step="looking it up")
     assert sent[0]["type"] == "session.thinking.append"
 
-
-def test_echo_answers_with_the_task_only():
-    from live_lab.channels.voice.gpt_live.delegation import CONTEXT, RETURN
-    from live_lab.clients.echo import task_of
-
-    assert task_of(f"{CONTEXT}\nCaller: hi\n\n## Task\nweather in  Tokyo\n\n{RETURN}") == "weather in Tokyo"
-    assert task_of("plain text") == "plain text"
