@@ -138,59 +138,60 @@ document.addEventListener("DOMContentLoaded", () => {
   update();
 });
 
-// The append-policy panel: a preset, then per moment a channel and a template.
+// The append-policy panel: the result's channel (a preset), its text, and the other moments.
 document.addEventListener("DOMContentLoaded", () => {
   const presets = window.__LAB_PRESETS__;
   const rows = document.getElementById("lab-policy-rows");
   if (!presets || !rows) return;
   const MOMENTS = [
-    ["ack", "Delegation created", ["thinking", "none"], ""],
+    ["ack", "Delegation created", ["none", "thinking"], ""],
     ["progress", "Client step", null, "{request} {step}"],
-    ["result", "Result", null, "{request} {output}"],
     ["failure", "Failure", null, "{request}"],
     ["missed", "Request not heard", null, ""],
   ];
   const CHANNELS = ["thinking", "commentary", "instructions", "none"];
   const $ = (id) => document.getElementById(id);
-  const preset = $("lab-policy-preset"), gap = $("lab-policy-gap"), delay = $("lab-policy-delay"),
-    note = $("lab-policy-note"), state = $("lab-policy-state");
+  const preset = $("lab-policy-preset"), result = $("lab-policy-result"), gap = $("lab-policy-gap"),
+    delay = $("lab-policy-delay"), note = $("lab-policy-note"), state = $("lab-policy-state");
   const fields = {};
   for (const [key, label, channels, vars] of MOMENTS) {
-    const tr = document.createElement("tr");
     const sel = document.createElement("select");
-    for (const c of channels || CHANNELS) sel.append(new Option(c, c));
+    for (const c of channels || CHANNELS) sel.append(new Option(c === "none" ? "none" : `session.${c}.append`, c));
     const tpl = document.createElement("textarea");
     tpl.spellcheck = false;
     tpl.placeholder = vars ? `placeholders: ${vars}` : "no placeholders";
-    const name = el("td", "", label);
+    const tr = document.createElement("tr");
     const chan = el("td"); chan.append(sel);
     const text = el("td"); text.append(tpl);
-    tr.append(name, chan, text);
+    tr.append(el("td", "", label), chan, text);
     rows.append(tr);
     fields[key] = { sel, tpl };
   }
   const read = () => {
     const p = { preset: preset.value, session_note: note.value,
-      ack_delay_ms: delay.value === "" ? null : Number(delay.value) };
+      ack_delay_ms: delay.value === "" ? null : Number(delay.value),
+      result: { channel: preset.value, template: result.value } };
     for (const [key] of MOMENTS) p[key] = { channel: fields[key].sel.value, template: fields[key].tpl.value };
     p.progress.min_gap_s = Number(gap.value || 0);
     return p;
   };
-  const same = (a, b) => JSON.stringify({ ...a, preset: "" }) === JSON.stringify({ ...b, preset: "" });
+  const canon = (p) => JSON.parse(JSON.stringify(p, ["preset", "session_note", "ack_delay_ms", "channel", "template", "min_gap_s", ...MOMENTS.map((m) => m[0]), "result"]));
   const show = (p) => {
-    preset.value = p.preset in presets ? p.preset : "hl-current";
+    preset.value = p.preset in presets ? p.preset : "commentary";
+    result.value = p.result.template;
     for (const [key] of MOMENTS) { fields[key].sel.value = p[key].channel; fields[key].tpl.value = p[key].template; }
     gap.value = p.progress.min_gap_s; delay.value = p.ack_delay_ms == null ? "" : p.ack_delay_ms;
     note.value = p.session_note;
   };
   const refresh = () => {
     const p = read();
-    state.textContent = `${p.preset}${same(p, presets[p.preset]) ? "" : " (edited)"}`;
+    const edited = JSON.stringify(canon(p)) !== JSON.stringify(canon(presets[p.preset]));
+    state.textContent = `session.${p.preset}.append${edited ? " (edited)" : ""}`;
     try { localStorage.setItem("lab.policy", JSON.stringify(p)); } catch (_) { /* private mode */ }
   };
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem("lab.policy") || "null"); } catch (_) { saved = null; }
-  try { show(saved && saved.result ? saved : presets["hl-current"]); } catch (_) { show(presets["hl-current"]); }
+  try { show(saved && saved.preset in presets ? saved : presets.commentary); } catch (_) { show(presets.commentary); }
   refresh();
   $("lab-policy").addEventListener("input", refresh);
   $("lab-policy").addEventListener("change", refresh);

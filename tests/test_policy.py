@@ -41,8 +41,7 @@ async def test_hl_current_sends_the_raw_result_as_commentary():
 
 
 @pytest.mark.parametrize(("preset", "kind"), [
-    ("hl-current", "commentary"), ("docs", "commentary"),
-    ("instructions-result", "instructions"), ("thinking-only", "thinking")])
+    ("commentary", "commentary"), ("instructions", "instructions"), ("thinking", "thinking")])
 async def test_each_preset_sends_the_result_on_its_channel(preset, kind):
     bridge, sent = _bridge(policy.PRESETS[preset])
     await bridge._client._deliver(_job(bridge), "Sunny.")
@@ -60,8 +59,9 @@ async def test_failure_and_missed_follow_the_policy():
         ("session.instructions.append", 'Say "lookup" failed.')]
 
 
-async def test_docs_preset_acks_with_empty_thinking_and_sets_the_delay():
-    bridge, sent = _bridge(policy.PRESETS["docs"])
+async def test_thinking_ack_is_empty_and_sets_the_delay():
+    bridge, sent = _bridge(policy.HL_CURRENT.model_copy(update={
+        "ack": policy.Ack(channel="thinking"), "ack_delay_ms": 800}))
 
     async def no_run(*_a, **_k):
         return None
@@ -85,10 +85,10 @@ def test_hl_current_leaves_the_session_unchanged():
 
 
 def test_session_note_replaces_the_fixed_note():
-    bridge, _ = _bridge(policy.PRESETS["thinking-only"])
+    bridge, _ = _bridge(policy.PRESETS["thinking"])
     instructions = bridge._live_session()["instructions"]
     assert policy.HL_SESSION_NOTE not in instructions
-    assert instructions.endswith(policy.PRESETS["thinking-only"].session_note)
+    assert instructions.endswith(policy.PRESETS["thinking"].session_note)
 
 
 def test_unknown_placeholder_is_rejected():
@@ -106,5 +106,5 @@ def test_ack_cannot_use_commentary():
 
 
 def test_edited_compares_against_the_preset():
-    assert not policy.PRESETS["docs"].edited()
-    assert policy.PRESETS["docs"].model_copy(update={"ack_delay_ms": 900}).edited()
+    assert not policy.PRESETS["thinking"].edited()
+    assert policy.PRESETS["thinking"].model_copy(update={"ack_delay_ms": 900}).edited()
