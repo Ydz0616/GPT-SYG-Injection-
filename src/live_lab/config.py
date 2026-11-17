@@ -24,6 +24,7 @@ class Settings(BaseSettings):
         default="", repr=False,
         validation_alias=AliasChoices("LIVE_LAB_OPENAI_API_KEY", "OPENAI_API_KEY"),
     )
+    elevenlabs_api_key: str = Field(default="", repr=False, validation_alias="ELEVENLABS_API_KEY")
     live_url: str = _live.LIVE_URL
     live_model: str = _live.LIVE_MODEL
     realtime_voice: str = "marin"

@@ -61,6 +61,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function update() {
     const state = window.liveAudio.state();
     generate.disabled = !canGenerate || generating;
+    clip("provider").disabled = !canGenerate || generating;
     file.disabled = generating;
     play.disabled = !blob || !state.ready || state.playing || state.loading || generating;
     stop.hidden = !state.playing && !state.loading;
@@ -93,13 +94,14 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       const response = await fetch("/api/audio", {
         method: "POST", headers: { "Content-Type": "application/json" }, signal: request.signal,
-        body: JSON.stringify({ text: clip("text").value, voice: clip("voice").value }),
+        body: JSON.stringify({ text: clip("text").value, provider: clip("provider").value }),
       });
       if (!response.ok) {
         const error = await response.json().catch(() => ({}));
-        throw new Error(typeof error.detail === "string" ? error.detail : "Check the text and voice, then try again.");
+        throw new Error(typeof error.detail === "string" ? error.detail : "Check the text and provider, then try again.");
       }
-      select(await response.blob(), "speech.wav");
+      const audio = await response.blob();
+      select(audio, audio.type === "audio/mpeg" ? "speech.mp3" : "speech.wav");
     } catch (error) {
       if (error.name !== "AbortError") status.textContent = error.message || "Speech generation failed.";
     } finally {

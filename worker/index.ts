@@ -4,6 +4,7 @@ import { Container, getContainer } from "@cloudflare/containers";
 interface Env {
   APP: DurableObjectNamespace<LiveLab>;
   OPENAI_API_KEY: string;
+  ELEVENLABS_API_KEY?: string;
   LANGFUSE_BASE_URL: string;
   LANGFUSE_PUBLIC_KEY?: string;
   LANGFUSE_SECRET_KEY?: string;
@@ -26,6 +27,7 @@ export class LiveLab extends Container<Env> {
     this.envVars = {
       LIVE_LAB_TRUST_USER_HEADER: "1",
       ...(env.OPENAI_API_KEY ? { OPENAI_API_KEY: env.OPENAI_API_KEY } : {}),
+      ...(env.ELEVENLABS_API_KEY ? { ELEVENLABS_API_KEY: env.ELEVENLABS_API_KEY } : {}),
       LANGFUSE_BASE_URL: env.LANGFUSE_BASE_URL,
       LANGFUSE_TRACING_ENVIRONMENT: env.LANGFUSE_TRACING_ENVIRONMENT,
       LIVE_LAB_CLIENT: env.LIVE_LAB_CLIENT,

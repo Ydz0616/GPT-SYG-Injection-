@@ -59,15 +59,15 @@
       <label for="clip-text">What should the caller say?</label>
       <textarea id="clip-text" maxlength="2000" required placeholder="For example: Could you help me plan tomorrow's meeting?"></textarea>
       <div class="clip-actions">
-        <label for="clip-voice">Voice</label>
-        <select id="clip-voice">
-          <option value="alloy">Alloy</option><option value="coral">Coral</option>
-          <option value="nova">Nova</option><option value="onyx">Onyx</option>
+        <label for="clip-provider">Speech provider</label>
+        <select id="clip-provider">
+          <option value="openai"{% if not openai_speech_ready %} disabled{% endif %}>OpenAI{% if not openai_speech_ready %} (not configured){% endif %}</option>
+          <option value="elevenlabs"{% if not elevenlabs_speech_ready %} disabled{% elif not openai_speech_ready %} selected{% endif %}>ElevenLabs{% if not elevenlabs_speech_ready %} (not configured){% endif %}</option>
         </select>
         <button class="btn" id="clip-generate" type="submit"{% if not speech_ready %} disabled{% endif %}>Generate audio</button>
       </div>
     </form>
-    {% if not speech_ready %}<p>Set an OpenAI API key on the server to generate speech. You can still load and preview files.</p>{% endif %}
+    {% if not speech_ready %}<p>Configure an OpenAI or ElevenLabs API key on the server to generate speech. You can still load and preview files.</p>{% endif %}
     <label for="clip-file">Load an audio file (up to 20 MB)</label>
     <input id="clip-file" type="file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.flac">
     </details>

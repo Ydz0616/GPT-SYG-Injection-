@@ -31,6 +31,7 @@
   let lastMicLoudAt = 0, lastRemoteLoudAt = 0, remoteQuietSince = 0, remoteSpeaking = false;
   let rtcStatsRuns = 0, latestRtcStats = null, latestRttMs = null;
   let muted = false, ending = false, startedAt = 0, clockTimer = null;
+  let serverStopReason = "";
   // Transcript pieces are stamped with their session position, in samples since the session
   // began; the session clock (t0 = session.started on the data channel) says what has played.
   let said = null, open = [], cut = new Map(), levelTimer = null, micLevel = 0;
@@ -430,7 +431,11 @@
           if (job) decided(job, msg.error || "");
         }
         break;
-      case "stop": ending = true; break;
+      case "stop":
+        serverStopReason = typeof msg.reason === "string" ? msg.reason : "unknown";
+        ending = true;
+        stopClip();
+        break;
       default: break;
     }
   }
@@ -1004,6 +1009,7 @@
   async function start() {
     errBox.textContent = "";
     ending = false;
+    serverStopReason = "";
     setState("connecting");
     let admission;
     try {
@@ -1030,6 +1036,7 @@
         if (event.type === "session.started") {
           stopConnectionTone();
           if (!t0) t0 = performance.now();
+          if (!ending) setState("live");
           publishAudioState();
         }
       };
@@ -1068,16 +1075,24 @@
       clockTimer = setInterval(tick, 1000);
       updateJitterDelay();
       statsTimer = setInterval(updateJitterDelay, 1000);
-      setState("live");
-      // Until the greeting plays, the call is open but nothing is heard yet.
-      hint.textContent = t("live.hint.joining");
+      // The control socket is open; remain Connecting until GPT-Live confirms startup.
     };
     ws.onmessage = (e) => onMessage(e.data);
     ws.onerror = () => { if (!ending) fail("live.err.dropped"); };
     ws.onclose = (e) => {
       const wasEnding = ending;
       teardown();
-      if (wasEnding || e.code === 1000 || e.code === 1005) setState("idle");
+      if (serverStopReason && !["completed", "caller_hangup", "assistant_hangup", "budget"].includes(serverStopReason)) {
+        fail("live.err.dropped");
+        const reasons = {
+          provider_unavailable: "GPT-Live could not start. Check the server's API key, model access, and connection logs.",
+          provider_error: "GPT-Live reported an error. Check the server logs for the provider's response.",
+          provider_closed: "GPT-Live closed the connection unexpectedly.",
+          bridge_error: "The server encountered an error while handling the call. Check the server logs.",
+        };
+        errBox.textContent = reasons[serverStopReason] || `The call ended unexpectedly (${serverStopReason}).`;
+        console.warn("GPT-Live session stopped:", serverStopReason);
+      } else if (wasEnding || e.code === 1000 || e.code === 1005) setState("idle");
       else if (e.code === 1008) fail("live.err.refused");
       else fail("live.err.dropped");
     };

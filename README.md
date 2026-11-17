@@ -28,8 +28,8 @@ On the page you can:
 
 Use the **Audio clips** panel on `/live`:
 
-1. Enter up to 2,000 characters, choose a voice, and click **Generate audio**.
-2. Preview the AI-generated speech and use **Download clip** to save the WAV file.
+1. Enter up to 2,000 characters, choose **OpenAI** or **ElevenLabs**, and click **Generate audio**.
+2. Preview the AI-generated speech and use **Download clip** to save the WAV (OpenAI) or MP3 (ElevenLabs) file.
 3. Start a call, wait for it to connect, then click **Play to GPT-Live**.
 4. Use **Stop clip** to stop playback while keeping the call open.
 
@@ -38,8 +38,16 @@ other formats depend on your browser. Files stay in the browser until sent into 
 The microphone pauses while a clip is sent and returns to its previous mute setting
 when playback finishes or stops. The existing response audio and transcript work as usual.
 
-Generation uses `gpt-4o-mini-tts` through `POST /api/audio`, with the existing server-side
-OpenAI key. The selected caller voice is independent of the GPT-Live assistant's voice.
+Generation goes through `POST /api/audio`, using only the selected provider's server-side key:
+
+| Provider | Model | Fixed voice | Key |
+| --- | --- | --- | --- |
+| OpenAI | `gpt-4o-mini-tts` | Alloy | `OPENAI_API_KEY` (or `LIVE_LAB_OPENAI_API_KEY`) |
+| ElevenLabs | `eleven_v4` | George (`JBFqnCBsd6RMkjVDRZzb`) | `ELEVENLABS_API_KEY` |
+
+Providers without a configured key are disabled in the dropdown. Add the keys to the
+local `.env` and restart the app. GPT-Live calls still require the OpenAI key;
+ElevenLabs can generate clips independently. Caller voices are separate from the GPT-Live assistant's voice.
 Generated clips stay in the current page; download them to keep or reuse them after
 reloading. There is no separate evaluation runner, scenario format, cache service, or
 automated grading to configure.
@@ -82,7 +90,8 @@ Progress goes through `msg.progress.step(...)`. The bridge turns those steps int
 
 | Variable | Default | |
 | --- | --- | --- |
-| `OPENAI_API_KEY` | — | GPT-Live key (required) |
+| `OPENAI_API_KEY` | — | GPT-Live calls and OpenAI speech generation |
+| `ELEVENLABS_API_KEY` | — | optional ElevenLabs speech generation |
 | `LIVE_LAB_CLIENT` | `echo` | delegation client |
 | `LIVE_LAB_ASSISTANT_NAME` | none | default assistant name |
 | `LIVE_LAB_REALTIME_VOICE` | `marin` | GPT-Live voice |
@@ -96,7 +105,8 @@ Progress goes through `msg.progress.step(...)`. The bridge turns those steps int
   - Each deploy starts a fresh container, so calls already in progress on the old one finish.
   - An idle container sleeps after 30 minutes.
 - **CD:** pull requests deploy to staging (`.github/workflows/staging.yml`), and `main` deploys to prod (`deploy.yml`). Both need the repo secret `CLOUDFLARE_API_TOKEN`.
-- **Worker secrets**, per env (`--env staging` for staging): `OPENAI_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `SESSION_SECRET`, `LAB_USERS`.
+- **Worker secrets**, per env (`--env staging` for staging): `OPENAI_API_KEY`, optional `ELEVENLABS_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `SESSION_SECRET`, `LAB_USERS`.
+- **ElevenLabs on staging:** run `npx wrangler secret put ELEVENLABS_API_KEY --env staging`, then deploy a new revision so its container receives the secret. The Worker explicitly forwards both providers' keys. Local `.env` files are excluded from Git and the Docker build and do not configure staging.
 - **Accounts:** `LAB_USERS` is a JSON map of username to PBKDF2 hash. Secrets can't be read back, so whoever manages accounts keeps `users.json`.
   ```bash
   python scripts/add_user.py alice users.json > users.new && mv users.new users.json   # prompts for a password
