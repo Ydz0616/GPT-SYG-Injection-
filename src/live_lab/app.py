@@ -13,12 +13,17 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Literal
 
+import httpx
+from elevenlabs.client import AsyncElevenLabs
+from elevenlabs.core.api_error import ApiError
 from fastapi import FastAPI, HTTPException, Request, WebSocket
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from loguru import logger
+from pydantic import BaseModel, ConfigDict, Field
 
 from . import clients, prompts, trace
 from .channels.voice import gpt_live
@@ -27,6 +32,12 @@ from .config import Settings
 WEB = Path(__file__).parent / "web"
 PERSON_ID = "local"
 MAX_PROMPT_CHARS = 20_000
+
+
+class SpeechRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    text: str = Field(min_length=1, max_length=2000)
+    provider: Literal["openai", "elevenlabs"] = "openai"
 
 
 def with_system_prompt(instructions: str, default: str, custom: str) -> str:
@@ -104,12 +115,75 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "assistant_name": settings.phone_assistant_name,
             "default_prompt": prompts.load("live_voice"),
             "live_ready": settings.live_configured,
+            "speech_ready": bool(settings.realtime_api_key or settings.elevenlabs_api_key),
+            "openai_speech_ready": bool(settings.realtime_api_key),
+            "elevenlabs_speech_ready": bool(settings.elevenlabs_api_key),
             "live_model": settings.live_model,
             "client": settings.client,
             "trace_env": os.environ.get("LANGFUSE_TRACING_ENVIRONMENT", "default")
             if settings.langfuse_configured else "off",
             "i18n": i18n,
             "user": user_of(request),
+        })
+
+    @app.post("/api/audio")
+    async def generate_audio(body: SpeechRequest) -> Response:
+        is_openai = body.provider == "openai"
+        provider = "OpenAI" if is_openai else "ElevenLabs"
+        key_name = "OPENAI_API_KEY" if is_openai else "ELEVENLABS_API_KEY"
+        key = settings.realtime_api_key if is_openai else settings.elevenlabs_api_key
+        if not key:
+            raise HTTPException(503, f"Set {key_name} on the server to generate speech with {provider}.")
+        try:
+            async with asyncio.timeout(60), httpx.AsyncClient(timeout=60) as client:
+                if is_openai:
+                    audio = await client.post(
+                        "https://api.openai.com/v1/audio/speech",
+                        headers={"Authorization": f"Bearer {key}"},
+                        json={"model": "gpt-4o-mini-tts", "voice": "alloy",
+                              "input": body.text, "response_format": "wav"},
+                    )
+                    audio.raise_for_status()
+                    content = audio.content
+                else:
+                    # George, the default voice used in ElevenLabs' quickstart.
+                    elevenlabs = AsyncElevenLabs(api_key=key, httpx_client=client)
+                    chunks = elevenlabs.text_to_speech.convert(
+                        voice_id="JBFqnCBsd6RMkjVDRZzb", model_id="eleven_v4",
+                        text=body.text, output_format="mp3_44100_128",
+                        request_options={"max_retries": 0},
+                    )
+                    content = b"".join([chunk async for chunk in chunks])
+        except (TimeoutError, httpx.TimeoutException) as exc:
+            raise HTTPException(504, f"{provider} speech generation timed out. Try a shorter request.") from exc
+        except (httpx.HTTPStatusError, ApiError) as exc:
+            upstream_status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else exc.status_code
+            logger.warning("Speech generation rejected by {}: HTTP {}", provider, upstream_status)
+            if upstream_status == 429:
+                raise HTTPException(429, f"{provider} speech generation hit an API rate or quota limit.") from exc
+            detail = {
+                401: f"{provider} rejected the server's API key. Check {key_name} on the server.",
+                402: f"{provider} requires payment or a different plan. Check the account's billing and voice access.",
+                403: f"{provider} denied speech generation. Check the key's permissions and account access.",
+                404: f"{provider} could not find the speech endpoint, model, or voice. Check account access.",
+                400: f"{provider} rejected the speech request. Check the model, voice, and audio format.",
+                422: f"{provider} could not process the speech request. Check the text and speech settings.",
+            }.get(upstream_status, f"The {provider} speech service returned an error. Try again later.")
+            raise HTTPException(502, f"{detail} ({provider} HTTP {upstream_status})") from exc
+        except httpx.RequestError as exc:
+            raise HTTPException(502, f"Could not reach the {provider} speech service. Try again.") from exc
+        if is_openai:
+            valid = content.startswith(b"RIFF") and content[8:12] == b"WAVE"
+        else:
+            # MP3 can begin with an ID3 tag or an MPEG audio frame sync.
+            valid = content.startswith(b"ID3") or (
+                len(content) >= 2 and content[0] == 0xFF and content[1] & 0xE0 == 0xE0
+            )
+        if not valid:
+            raise HTTPException(502, f"The {provider} speech service returned an invalid audio file.")
+        extension = "wav" if is_openai else "mp3"
+        return Response(content, media_type="audio/wav" if is_openai else "audio/mpeg", headers={
+            "Content-Disposition": f'attachment; filename="speech.{extension}"', "Cache-Control": "no-store",
         })
 
     @app.post("/api/live/session")

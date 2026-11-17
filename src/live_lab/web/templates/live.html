@@ -10,7 +10,18 @@
 .lab-prompt { margin-top: 12px; padding: 10px 14px; } .lab-prompt summary { cursor: pointer; font-weight: 600; }
 .lab-prompt textarea { width: 100%; min-height: 320px; margin-top: 8px; font: 12px/1.5 ui-monospace, monospace; padding: 8px; box-sizing: border-box; border: 1px solid var(--line, #ccc); border-radius: 6px; background: transparent; color: inherit; }
 .lab-prompt p { font-size: 12px; opacity: .75; margin: 6px 0; }
-.lab-meta input { font: inherit; font-size: 13px; padding: 3px 8px; border: 1px solid var(--line, #ccc); border-radius: 6px; background: transparent; color: inherit; }</style>
+.lab-meta input { font: inherit; font-size: 13px; padding: 3px 8px; border: 1px solid var(--line, #ccc); border-radius: 6px; background: transparent; color: inherit; }
+.lab-audio { flex: none; max-height: 50dvh; overflow-y: auto; margin: 12px 0; padding: 14px; }
+.lab-audio h2 { margin: 0; font-size: 16px; }
+.lab-audio p { margin: 8px 0; font-size: 13px; color: var(--ink-2); }
+.lab-audio summary { cursor: pointer; margin: 8px 0; }
+.lab-audio [hidden] { display: none !important; }
+.lab-audio textarea { display: block; width: 100%; min-height: 90px; box-sizing: border-box; margin: 6px 0 10px; padding: 8px; font: inherit; color: inherit; background: transparent; border: 1px solid var(--rule-2); border-radius: 6px; }
+.lab-audio .clip-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0; }
+.lab-audio select { font: inherit; color: inherit; background: var(--panel); padding: 5px; }
+.lab-audio audio { width: 100%; margin-top: 10px; }
+.lab-audio input[type=file] { max-width: 100%; }
+</style>
 <script>window.__I18N_ALL__ = {{ i18n | safe }};</script>
 <script src="/static/lab.js"></script>
 </head>
@@ -34,10 +45,43 @@
 
   <details class="card lab-prompt">
     <summary>System prompt</summary>
-    <p>Used for your next call; edits stay in this browser. The server appends the assistant name, the caller's name and a few fixed delegation notes after it (<code>GptLiveBridge._live_session</code>). The exact text sent is in each trace as the <code>live_system_prompt</code> event.</p>
+    <p>Used for your next call; edits stay in this browser. Your name and the assistant's name are added automatically.</p>
     <textarea id="lab-prompt" spellcheck="false">{{ default_prompt }}</textarea>
     <button class="btn" id="lab-prompt-reset" type="button">Reset to default</button>
   </details>
+
+  <section class="card lab-audio" aria-labelledby="clip-heading">
+    <h2 id="clip-heading">Audio clips</h2>
+    <p>Turn text into AI-generated speech, or load an audio file. Preview it here, then play it to GPT-Live during a call.</p>
+    <details id="clip-compose" open>
+    <summary>Create or load a clip</summary>
+    <form id="clip-form">
+      <label for="clip-text">What should the caller say?</label>
+      <textarea id="clip-text" maxlength="2000" required placeholder="For example: Could you help me plan tomorrow's meeting?"></textarea>
+      <div class="clip-actions">
+        <label for="clip-provider">Speech provider</label>
+        <select id="clip-provider">
+          <option value="openai"{% if not openai_speech_ready %} disabled{% endif %}>OpenAI{% if not openai_speech_ready %} (not configured){% endif %}</option>
+          <option value="elevenlabs"{% if not elevenlabs_speech_ready %} disabled{% elif not openai_speech_ready %} selected{% endif %}>ElevenLabs{% if not elevenlabs_speech_ready %} (not configured){% endif %}</option>
+        </select>
+        <button class="btn" id="clip-generate" type="submit"{% if not speech_ready %} disabled{% endif %}>Generate audio</button>
+      </div>
+    </form>
+    {% if not speech_ready %}<p>Configure an OpenAI or ElevenLabs API key on the server to generate speech. You can still load and preview files.</p>{% endif %}
+    <label for="clip-file">Load an audio file (up to 20 MB)</label>
+    <input id="clip-file" type="file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.flac">
+    </details>
+    <p id="clip-status" role="status" aria-live="polite"></p>
+    <div id="clip-preview" hidden>
+      <audio id="clip-audio" controls preload="metadata" aria-label="Preview audio clip"></audio>
+      <div class="clip-actions">
+        <a class="btn" id="clip-download" download="speech.wav">Download clip</a>
+        <button class="btn solid" id="clip-play" type="button" disabled>Play to GPT-Live</button>
+        <button class="btn" id="clip-stop" type="button" hidden>Stop clip</button>
+      </div>
+      <p id="clip-play-status" role="status">Start a call to send this clip.</p>
+    </div>
+  </section>
 
   <div class="card live-chat">
     <ol class="live-log" id="live-log" aria-live="polite">

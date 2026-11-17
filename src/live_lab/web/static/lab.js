@@ -49,4 +49,90 @@ document.addEventListener("DOMContentLoaded", () => {
     prompt.value = prompt.defaultValue;
     try { localStorage.removeItem("lab.prompt"); } catch (_) { /* private mode */ }
   });
+
+  const form = document.getElementById("clip-form");
+  if (!form) return;
+  const clip = (id) => document.getElementById("clip-" + id);
+  const preview = clip("audio"), generate = clip("generate"), file = clip("file");
+  const status = clip("status"), play = clip("play"), stop = clip("stop");
+  const canGenerate = !generate.disabled;
+  let blob = null, url = null, generating = false, request = null;
+
+  function update() {
+    const state = window.liveAudio.state();
+    generate.disabled = !canGenerate || generating;
+    clip("provider").disabled = !canGenerate || generating;
+    file.disabled = generating;
+    play.disabled = !blob || !state.ready || state.playing || state.loading || generating;
+    stop.hidden = !state.playing && !state.loading;
+    clip("play-status").textContent = state.loading ? "Preparing clip…"
+      : state.playing ? "Playing to GPT-Live. Your microphone is paused."
+      : state.ready ? "Ready to play. Your microphone pauses while the clip is sent."
+      : "Start a call to send this clip.";
+  }
+  function select(audio, name) {
+    window.liveAudio.stop();
+    preview.pause();
+    if (url) URL.revokeObjectURL(url);
+    blob = audio;
+    url = URL.createObjectURL(blob);
+    preview.src = url;
+    clip("download").href = url;
+    clip("download").download = name;
+    clip("preview").hidden = false;
+    clip("compose").open = false;
+    status.textContent = name + " is ready. Download it to keep a copy.";
+    update();
+  }
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (generating || !canGenerate) return;
+    generating = true;
+    request = new AbortController();
+    status.textContent = "Generating speech…";
+    update();
+    try {
+      const response = await fetch("/api/audio", {
+        method: "POST", headers: { "Content-Type": "application/json" }, signal: request.signal,
+        body: JSON.stringify({ text: clip("text").value, provider: clip("provider").value }),
+      });
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(typeof error.detail === "string" ? error.detail : "Check the text and provider, then try again.");
+      }
+      const audio = await response.blob();
+      select(audio, audio.type === "audio/mpeg" ? "speech.mp3" : "speech.wav");
+    } catch (error) {
+      if (error.name !== "AbortError") status.textContent = error.message || "Speech generation failed.";
+    } finally {
+      generating = false;
+      request = null;
+      update();
+    }
+  });
+  file.addEventListener("change", () => {
+    const selected = file.files[0];
+    if (!selected) return;
+    if (!selected.size || selected.size > 20 * 1024 * 1024) {
+      status.textContent = "Choose a nonempty audio file smaller than 20 MB.";
+      file.value = "";
+      return;
+    }
+    select(selected, selected.name);
+  });
+  play.addEventListener("click", async () => {
+    if (!blob || play.disabled) return;
+    preview.pause();
+    try { await window.liveAudio.play(blob); }
+    catch (error) { status.textContent = error.message; }
+  });
+  stop.addEventListener("click", () => window.liveAudio.stop());
+  preview.addEventListener("play", () => window.liveAudio.stop());
+  preview.addEventListener("error", () => { status.textContent = "This browser cannot play that file. Try WAV or MP3."; });
+  window.addEventListener("live-audio-state", update);
+  window.addEventListener("pagehide", () => {
+    if (request) request.abort();
+    if (url) URL.revokeObjectURL(url);
+  });
+  update();
 });

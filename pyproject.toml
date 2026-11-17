@@ -17,6 +17,7 @@ dependencies = [
     "openinference-instrumentation-openai-agents==1.6.1",
     "openai-agents==0.20.0",
     "opentelemetry-sdk==1.43.0",
+    "elevenlabs==2.79.0",
 ]
 
 [project.scripts]
