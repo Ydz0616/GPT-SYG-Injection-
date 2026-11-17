@@ -1,8 +1,6 @@
 import pytest
 
 from live_lab import clients
-# from live_lab.channels.base import InboundMessage
-
 
 class Sink:
     def __init__(self):
