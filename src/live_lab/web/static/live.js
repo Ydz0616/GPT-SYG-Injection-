@@ -25,6 +25,7 @@
 
   let ws = null, ctx = null, mic = null, source = null, meter = null, micMeter = null, band = null;
   let destination = null, micTrack = null, pc = null, dc = null, remoteAudio = null;
+  let micGain = null, clipSource = null, clipLoading = false, clipGeneration = 0;
   let t0 = 0, jitterDelay = 0, statsTimer = null;
   let directSpeakingUntil = 0;
   let lastMicLoudAt = 0, lastRemoteLoudAt = 0, remoteQuietSince = 0, remoteSpeaking = false;
@@ -50,11 +51,13 @@
     if (hifiBtn) hifiBtn.hidden = busy;
     if (phonePop) { phonePop.hidden = busy; if (busy) phonePop.open = false; }
     if (page) page.dataset.live = String(up || state === "ending");
+    publishAudioState();
   }
   function fail(key) {
     stopConnectionTone();
     errBox.textContent = t(key);
     setState("error");
+    stopClip();
   }
 
   // ── connection tone: rings from the click until the session is ready ───
@@ -302,11 +305,71 @@
     for (const f of [low, lower]) { f.type = "highpass"; f.frequency.value = HIGHPASS_HZ; }
     low.connect(lower);
     band = low;
-    source.connect(band);
-    source.connect(micMeter);
+    micGain = ctx.createGain();
+    source.connect(micGain);
+    micGain.connect(band);
+    micGain.connect(micMeter);
     destination = ctx.createMediaStreamDestination();
     lower.connect(destination);
   }
+
+  // Clips share the existing outgoing WebRTC track; the microphone has its own gain.
+  function audioState() {
+    return {
+      ready: !!(t0 && ctx && destination && pc && pc.connectionState === "connected"
+        && !ending && stateTag.dataset.state !== "error"),
+      playing: !!clipSource, loading: clipLoading,
+    };
+  }
+  function publishAudioState() { window.dispatchEvent(new Event("live-audio-state")); }
+  function updateMicGain() {
+    if (micGain) micGain.gain.value = muted || clipSource || clipLoading ? 0 : 1;
+  }
+  function stopClip() {
+    clipGeneration++;
+    clipLoading = false;
+    if (clipSource) {
+      clipSource.onended = null;
+      try { clipSource.stop(); } catch (_) { /* already ended */ }
+      clipSource.disconnect();
+      clipSource = null;
+    }
+    updateMicGain();
+    publishAudioState();
+  }
+  async function playClip(blob) {
+    if (!audioState().ready) throw new Error("Start a call and wait for it to connect first.");
+    stopClip();
+    const generation = clipGeneration, audioCtx = ctx;
+    clipLoading = true;
+    updateMicGain();
+    publishAudioState();
+    try {
+      await audioCtx.resume();
+      const buffer = await audioCtx.decodeAudioData(await blob.arrayBuffer());
+      // A stop, replacement, or ended call invalidates in-flight decoding.
+      if (generation !== clipGeneration || audioCtx !== ctx || !audioState().ready) return;
+      const node = audioCtx.createBufferSource();
+      node.buffer = buffer;
+      node.connect(destination);
+      node.connect(micMeter);
+      clipSource = node;
+      node.onended = () => { if (clipSource === node) stopClip(); };
+      node.start();
+    } catch (_) {
+      if (generation === clipGeneration) {
+        stopClip();
+        throw new Error("Could not play this audio file. Try WAV or MP3.");
+      }
+    } finally {
+      if (generation === clipGeneration) {
+        clipLoading = false;
+        updateMicGain();
+        publishAudioState();
+      }
+    }
+  }
+  window.liveAudio = { state: audioState, play: playClip, stop: stopClip };
 
   // ── the orb follows whoever is talking ─────────────────────────────────────
   const meterBuf = new Uint8Array(512);
@@ -314,7 +377,7 @@
     revealHeard();
     const level = outLevel();
     const now = performance.now();
-    const callerLevel = muted ? 0 : micInputLevel();
+    const callerLevel = muted && !clipSource ? 0 : micInputLevel();
     if (callerLevel > 0.02) lastMicLoudAt = now;
     if (level <= 0.02) {
       if (!remoteQuietSince) remoteQuietSince = now;
@@ -951,6 +1014,7 @@
     try {
       await openMic();
     } catch (_) {
+      teardown();
       return fail("live.err.mic");
     }
     startConnectionTone();
@@ -966,6 +1030,7 @@
         if (event.type === "session.started") {
           stopConnectionTone();
           if (!t0) t0 = performance.now();
+          publishAudioState();
         }
       };
       remoteAudio = new Audio();
@@ -980,6 +1045,8 @@
       };
       pc.onconnectionstatechange = () => {
         if (pc && pc.connectionState === "failed") fail("live.err.dropped");
+        if (!audioState().ready) stopClip();
+        publishAudioState();
       };
       await pc.setLocalDescription(await pc.createOffer());
       await waitForIceGathering(pc);
@@ -1017,6 +1084,7 @@
   }
 
   function teardown() {
+    stopClip();
     stopConnectionTone();
     clearInterval(clockTimer);
     clearInterval(levelTimer);
@@ -1040,7 +1108,7 @@
     if (mic) mic.getTracks().forEach((track) => track.stop());
     if (ctx) ctx.close().catch(() => {});
     audioSession("playback");
-    source = mic = ctx = meter = micMeter = band = null;
+    source = mic = ctx = meter = micMeter = band = micGain = null;
     destination = micTrack = pc = dc = remoteAudio = null;
     t0 = jitterDelay = directSpeakingUntil = 0;
     lastMicLoudAt = lastRemoteLoudAt = remoteQuietSince = 0;
@@ -1053,10 +1121,12 @@
     muted = false;
     muteBtn.setAttribute("aria-pressed", "false");
     muteBtn.textContent = t("live.mute");
+    publishAudioState();
   }
 
   function stop() {
     ending = true;
+    stopClip();
     setState("ending");
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({ event: "stop" }));
@@ -1071,7 +1141,7 @@
   stopBtn.addEventListener("click", stop);
   muteBtn.addEventListener("click", () => {
     muted = !muted;
-    if (micTrack) micTrack.enabled = !muted;
+    updateMicGain();
     muteBtn.setAttribute("aria-pressed", String(muted));
     muteBtn.textContent = t(muted ? "live.unmute" : "live.mute");
   });

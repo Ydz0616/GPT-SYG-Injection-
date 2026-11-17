@@ -13,12 +13,15 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Literal
 
+import httpx
 from fastapi import FastAPI, HTTPException, Request, WebSocket
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from loguru import logger
+from pydantic import BaseModel, ConfigDict, Field
 
 from . import clients, prompts, trace
 from .channels.voice import gpt_live
@@ -27,6 +30,12 @@ from .config import Settings
 WEB = Path(__file__).parent / "web"
 PERSON_ID = "local"
 MAX_PROMPT_CHARS = 20_000
+
+
+class SpeechRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    text: str = Field(min_length=1, max_length=2000)
+    voice: Literal["alloy", "coral", "nova", "onyx"] = "alloy"
 
 
 def with_system_prompt(instructions: str, default: str, custom: str) -> str:
@@ -104,12 +113,40 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "assistant_name": settings.phone_assistant_name,
             "default_prompt": prompts.load("live_voice"),
             "live_ready": settings.live_configured,
+            "speech_ready": bool(settings.realtime_api_key),
             "live_model": settings.live_model,
             "client": settings.client,
             "trace_env": os.environ.get("LANGFUSE_TRACING_ENVIRONMENT", "default")
             if settings.langfuse_configured else "off",
             "i18n": i18n,
             "user": user_of(request),
+        })
+
+    @app.post("/api/audio")
+    async def generate_audio(body: SpeechRequest) -> Response:
+        if not settings.realtime_api_key:
+            raise HTTPException(503, "Set an OpenAI API key on the server to generate speech.")
+        try:
+            async with asyncio.timeout(60), httpx.AsyncClient(timeout=60) as client:
+                audio = await client.post(
+                    "https://api.openai.com/v1/audio/speech",
+                    headers={"Authorization": f"Bearer {settings.realtime_api_key}"},
+                    json={"model": "gpt-4o-mini-tts", "voice": body.voice,
+                          "input": body.text, "response_format": "wav"},
+                )
+                audio.raise_for_status()
+        except (TimeoutError, httpx.TimeoutException) as exc:
+            raise HTTPException(504, "Speech generation timed out. Try a shorter request.") from exc
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 429:
+                raise HTTPException(429, "Speech generation hit an API rate or quota limit.") from exc
+            raise HTTPException(502, "Speech generation failed. Check the server's API key and model access.") from exc
+        except httpx.RequestError as exc:
+            raise HTTPException(502, "Could not reach the speech service. Try again.") from exc
+        if not audio.content.startswith(b"RIFF") or audio.content[8:12] != b"WAVE":
+            raise HTTPException(502, "The speech service returned an invalid audio file.")
+        return Response(audio.content, media_type="audio/wav", headers={
+            "Content-Disposition": 'attachment; filename="speech.wav"', "Cache-Control": "no-store",
         })
 
     @app.post("/api/live/session")

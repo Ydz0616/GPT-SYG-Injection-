@@ -16,7 +16,7 @@ Copied from `SeekMi-Technologies/Hidden_Layer_Internal` at `e0a3b8d6fd1bcef0f9b6
 | `core/progress.py` | same | none |
 | `prompts/__init__.py`, `prompts/live_voice.txt` | same | none |
 | `trace.py` | same | model-pricing patch and psycopg pool type removed |
-| `web/static/live.js`, `live.css`, `app.css` | `console/static/…` | `live.js`: assistant name read per use, default `Assistant` |
+| `web/static/live.js`, `live.css`, `app.css` | `console/static/…` | `live.js`: assistant name read per use, default `Assistant`; clip playback into the existing audio track with microphone gain control |
 
 Lab-only stand-ins for HL modules the bridge imports:
 
@@ -28,6 +28,6 @@ Lab-only stand-ins for HL modules the bridge imports:
 | `interaction_log.py` | `interaction_log.py` | in-memory / JSONL journal instead of Postgres |
 | `tasks.py` | `tasks.py` | no-op ledger (the lab has no DB) |
 | `models/live.py` | `models/live.py` | Live URL / model / safety header |
-| `app.py`, `web/templates/live.html`, `web/static/lab.js` | `console/routers/live.py`, `live.html`, `app.js` | single local user, in-memory admission |
+| `app.py`, `web/templates/live.html`, `web/static/lab.js` | `console/routers/live.py`, `live.html`, `app.js` | single local user, in-memory admission, speech generation and clip controls |
 
 To pull an HL change: `diff -ru $HL/src/hidden_layer/channels/voice/gpt_live src/live_lab/channels/voice/gpt_live`.

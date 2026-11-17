@@ -1,3 +1,8 @@
+import io
+import json
+import wave
+
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
@@ -98,3 +103,54 @@ def test_oversized_system_prompt_is_rejected():
     with _client() as client:
         r = client.post("/api/live/session", json={"system_prompt": "x" * (MAX_PROMPT_CHARS + 1)})
     assert r.status_code == 400
+
+
+def test_speech_download_uses_server_credentials_and_returns_wav(monkeypatch):
+    audio = io.BytesIO()
+    with wave.open(audio, "wb") as wav:
+        wav.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
+        wav.writeframes(bytes(480))
+
+    def provider(request):
+        assert str(request.url) == "https://api.openai.com/v1/audio/speech"
+        assert request.headers["Authorization"] == "Bearer sk-test"
+        assert json.loads(request.content) == {
+            "model": "gpt-4o-mini-tts", "voice": "nova", "input": "Hello", "response_format": "wav",
+        }
+        return httpx.Response(200, content=audio.getvalue())
+
+    original = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: original(
+        transport=httpx.MockTransport(provider), **kwargs))
+    with _client() as client:
+        response = client.post("/api/audio", json={"text": " Hello ", "voice": "nova"})
+    assert response.status_code == 200 and response.content == audio.getvalue()
+    assert response.headers["content-type"] == "audio/wav"
+    assert "speech.wav" in response.headers["content-disposition"]
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_speech_requires_a_key_and_valid_input(monkeypatch):
+    def forbidden(*args, **kwargs):
+        pytest.fail("Invalid requests must not reach the speech provider")
+    monkeypatch.setattr(httpx, "AsyncClient", forbidden)
+    with TestClient(create_app(Settings.model_construct())) as client:
+        assert client.post("/api/audio", json={"text": "Hello"}).status_code == 503
+    with _client() as client:
+        for body in ({"text": " "}, {"text": "x" * 2001}, {"text": "Hi", "voice": "invalid"}):
+            assert client.post("/api/audio", json=body).status_code == 422
+
+
+@pytest.mark.parametrize("failure,expected", [("timeout", 504), (429, 429), (401, 502), (200, 502)])
+def test_speech_provider_errors_are_actionable_and_do_not_leak_credentials(monkeypatch, failure, expected):
+    def provider(request):
+        if failure == "timeout":
+            raise httpx.ReadTimeout("upstream detail sk-test", request=request)
+        return httpx.Response(failure, text="upstream detail sk-test")
+    original = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: original(
+        transport=httpx.MockTransport(provider), **kwargs))
+    with _client() as client:
+        response = client.post("/api/audio", json={"text": "Hello"})
+    assert response.status_code == expected
+    assert "sk-test" not in response.text and "upstream detail" not in response.text

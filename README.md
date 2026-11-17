@@ -24,6 +24,26 @@ On the page you can:
 - **Assistant name** is the name it introduces itself with. With none, it doesn't use a name.
 - **System prompt** opens the base prompt for editing. Your edits apply to your next call and stay in your browser. **Reset to default** restores `src/live_lab/prompts/live_voice.txt`.
 
+## Audio clips
+
+Use the **Audio clips** panel on `/live`:
+
+1. Enter up to 2,000 characters, choose a voice, and click **Generate audio**.
+2. Preview the AI-generated speech and use **Download clip** to save the WAV file.
+3. Start a call, wait for it to connect, then click **Play to GPT-Live**.
+4. Use **Stop clip** to stop playback while keeping the call open.
+
+You can also load an existing audio file up to 20 MB. WAV and MP3 are recommended;
+other formats depend on your browser. Files stay in the browser until sent into a call.
+The microphone pauses while a clip is sent and returns to its previous mute setting
+when playback finishes or stops. The existing response audio and transcript work as usual.
+
+Generation uses `gpt-4o-mini-tts` through `POST /api/audio`, with the existing server-side
+OpenAI key. The selected caller voice is independent of the GPT-Live assistant's voice.
+Generated clips stay in the current page; download them to keep or reuse them after
+reloading. There is no separate evaluation runner, scenario format, cache service, or
+automated grading to configure.
+
 ## What the model gets
 
 `session.instructions` is built from three parts:
