@@ -138,9 +138,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except (TimeoutError, httpx.TimeoutException) as exc:
             raise HTTPException(504, "Speech generation timed out. Try a shorter request.") from exc
         except httpx.HTTPStatusError as exc:
-            if exc.response.status_code == 429:
+            upstream_status = exc.response.status_code
+            logger.warning("Speech generation rejected by OpenAI: HTTP {}", upstream_status)
+            if upstream_status == 429:
                 raise HTTPException(429, "Speech generation hit an API rate or quota limit.") from exc
-            raise HTTPException(502, "Speech generation failed. Check the server's API key and model access.") from exc
+            detail = {
+                401: "OpenAI rejected the server's API key. Check the staging OPENAI_API_KEY secret.",
+                403: "OpenAI denied speech generation. Check the key's permissions and project access.",
+                404: "OpenAI could not find the speech endpoint or model for this project. Check gpt-4o-mini-tts access.",
+                400: "OpenAI rejected the speech request. Check the model, voice, and audio format.",
+                422: "OpenAI could not process the speech request. Check the text and speech settings.",
+            }.get(upstream_status, "The OpenAI speech service returned an error. Try again later.")
+            raise HTTPException(502, f"{detail} (OpenAI HTTP {upstream_status})") from exc
         except httpx.RequestError as exc:
             raise HTTPException(502, "Could not reach the speech service. Try again.") from exc
         if not audio.content.startswith(b"RIFF") or audio.content[8:12] != b"WAVE":

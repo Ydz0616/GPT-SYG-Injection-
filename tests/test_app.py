@@ -141,7 +141,10 @@ def test_speech_requires_a_key_and_valid_input(monkeypatch):
             assert client.post("/api/audio", json=body).status_code == 422
 
 
-@pytest.mark.parametrize("failure,expected", [("timeout", 504), (429, 429), (401, 502), (200, 502)])
+@pytest.mark.parametrize("failure,expected", [
+    ("timeout", 504), (429, 429), (401, 502), (403, 502), (404, 502),
+    (400, 502), (422, 502), (500, 502), (200, 502),
+])
 def test_speech_provider_errors_are_actionable_and_do_not_leak_credentials(monkeypatch, failure, expected):
     def provider(request):
         if failure == "timeout":
@@ -154,3 +157,5 @@ def test_speech_provider_errors_are_actionable_and_do_not_leak_credentials(monke
         response = client.post("/api/audio", json={"text": "Hello"})
     assert response.status_code == expected
     assert "sk-test" not in response.text and "upstream detail" not in response.text
+    if isinstance(failure, int) and failure not in {200, 429}:
+        assert f"OpenAI HTTP {failure}" in response.json()["detail"]
