@@ -2,6 +2,7 @@ import pytest
 
 from live_lab import clients
 
+
 class Sink:
     def __init__(self):
         self.steps = []
