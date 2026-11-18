@@ -13,7 +13,7 @@
   "vars": {
     "LANGFUSE_BASE_URL": "https://us.cloud.langfuse.com",
     "LANGFUSE_TRACING_ENVIRONMENT": "live-lab",
-    "LIVE_LAB_CLIENT": "echo",
+    "LIVE_LAB_CLIENT": "scripted",
     "SLEEP_AFTER": "30m"
   },
   // PR previews: .github/workflows/staging.yml deploys each PR here (latest push wins).
@@ -26,7 +26,7 @@
       "vars": {
         "LANGFUSE_BASE_URL": "https://us.cloud.langfuse.com",
         "LANGFUSE_TRACING_ENVIRONMENT": "live-lab-staging",
-        "LIVE_LAB_CLIENT": "echo",
+        "LIVE_LAB_CLIENT": "scripted",
         "SLEEP_AFTER": "30m"
       }
     }
