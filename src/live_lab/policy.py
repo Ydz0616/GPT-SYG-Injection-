@@ -59,9 +59,13 @@ class AppendPolicy(BaseModel):
         for moment, allowed in PLACEHOLDERS.items():
             template = getattr(self, moment).template
             try:
-                names = {f for _, f, _, _ in string.Formatter().parse(template) if f is not None}
+                parts = [p for p in string.Formatter().parse(template) if p[1] is not None]
             except ValueError as exc:
                 raise ValueError(f"{moment}: bad template ({exc}); write {{{{ }}}} for a literal brace") from None
+            names = {f for _, f, _, _ in parts}
+            if any(spec or conv for _, _, spec, conv in parts):
+                raise ValueError(f"{moment}: placeholders take no format spec or conversion; "
+                                 "write {name} without ':' or '!'")
             if unknown := names - allowed:
                 raise ValueError(f"{moment}: unknown placeholder {{{sorted(unknown)[0]}}}; "
                                  f"allowed: {', '.join('{' + a + '}' for a in sorted(allowed)) or 'none'}")
