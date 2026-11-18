@@ -348,7 +348,8 @@ class ClientDelegator:
         caller finishes, or folded into the next turn - is the model's own turn-taking."""
         if self.bridge._call_over or self.bridge._goodbye_at is not None:
             return
-        await self._send("result", job.delegation_id, request=title_of(job.request), output=output)
+        moment = "failure" if job.outcome == "failed" else "result"
+        await self._send(moment, job.delegation_id, request=title_of(job.request), output=output)
 
     def _task_ids(self) -> set[str]:
         """The caller's background task ids: a new one after a turn is this job's task."""
