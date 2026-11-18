@@ -19,7 +19,7 @@ Traces use the same names as Hidden Layer, so [Trace Lab](https://trace.stevinhq
 
 On the page you can:
 - Click **Start**. The assistant greets you first, then you just talk.
-- Ask for something that needs the backend, e.g. "look up …". GPT-Live delegates it, and with the `echo` client you hear back "The lab client received: …".
+- Ask for something that needs the backend, e.g. "look up …". GPT-Live delegates it, and you hear back the reply you wrote in the **Client** panel.
 - **Your name** sets who the assistant thinks it is talking to (it greets you in Chinese if the name is Chinese).
 - **Assistant name** is the name it introduces itself with. With none, it doesn't use a name.
 - **System prompt** opens the base prompt for editing. Your edits apply to your next call and stay in your browser. **Reset to default** restores `src/live_lab/prompts/live_voice.txt`.
@@ -65,23 +65,50 @@ The fixed parts live in the bridge (`channels/voice/gpt_live/bridge.py`, `vocab.
 
 ## Clients
 
-A client is an async function `InboundMessage -> HandlerResult` registered in
-`src/live_lab/clients/__init__.py` and picked with `LIVE_LAB_CLIENT`. The bridge does not know which client it talks to.
+The only client is `scripted` (`clients/scripted.py`). It is deterministic, and its replies are written in the page's **Client** panel for each call:
+- the 1st delegation gets reply 1, the 2nd gets reply 2, and so on; the last reply repeats;
+- `{request}` is the caller's task (the `## Task` section of the bridge's request);
+- each reply has progress steps (`<seconds> <name>` per line), a delay, and an optional "Fail", which makes the client raise.
 
-To add one:
-1. Copy `clients/echo.py`.
+The script is sent with the call, checked by the server (a bad one is a 400), and recorded in the trace as the `live_client_script` event.
+
+A client is a factory `Script -> (InboundMessage -> HandlerResult)` registered in `src/live_lab/clients/__init__.py` and picked with `LIVE_LAB_CLIENT`. The bridge does not know which client it talks to.
+
+To add one (e.g. an LLM client):
+1. Copy `clients/scripted.py`.
 2. Keep the `trace.start_turn("commander_turn", …)` wrapper, so Trace Lab's client waterfall still has its anchor.
 3. Register it in `CLIENTS`.
 
-Progress goes through `msg.progress.step(...)`. The bridge turns those steps into `thinking` appends, and turns the returned `HandlerResult.text` into `commentary`.
+Progress goes through `msg.progress.step(...)`; the result is the returned `HandlerResult.text`. Which channel each reaches GPT-Live on is the append policy's job, not the client's.
+
+## Append policy
+
+The "Append policy" panel on the page sets, for your next call, which `session.*.append` event carries the client's result to GPT-Live (`src/live_lab/policy.py`):
+
+- `session.commentary.append`: what Hidden Layer does today, and the default. GPT-Live says it aloud.
+- `session.thinking.append`: quiet context. Tests whether the model brings the result up by itself.
+- `session.instructions.append`: an instruction to tell the caller.
+
+Each choice comes with a result text (`{request}`, `{output}`) and a session note, which replaces the bridge's fixed "results come back through commentary" line so the prompt matches the channel. Both can be edited.
+
+"Other appends" covers the rest of the client's appends, each with a channel (or `none`) and a text. Their defaults are what HL does:
+
+| Moment | When | Placeholders |
+| --- | --- | --- |
+| `ack` | `session.delegation.created` arrives. `thinking` sends the empty ack from the OpenAI guide; `acknowledgement_delay_ms` goes on the session. | none |
+| `progress` | the client reports a step, at most every `min_gap_s` | `{request}`, `{step}` |
+| `failure` | the client raises | `{request}` |
+| `missed` | no caller transcript to delegate | none |
+
+Edits stay in the browser and show "(edited)"; "Reset" undoes them. A text with an unknown placeholder is rejected with a 400 before the call starts. The status board, the goodbye and `_tell_model` are not part of the policy.
 
 ## Traces
 
 - **Setup:** set `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_TRACING_ENVIRONMENT` (e.g. `live-lab-yourname`). Langfuse keys are per project, not per env, so the env name is what separates your calls.
   - Hosted prod writes to env `live-lab`, staging to `live-lab-staging`.
 - **One call is one trace:**
-  - root `web_live_call`, with metadata `call_sid`, `person_id`, `voice_model`, `trace_mode`, …
-  - events `caller_said`, `assistant_said`, `live_delegation`, `live_append` (`kind` = thinking/commentary/instructions), `assistant_hangup`, `live_system_prompt`
+  - root `web_live_call`, with metadata `call_sid`, `person_id`, `voice_model`, `trace_mode`, `client`, `append_policy` (the result's channel), `append_policy_edited`, …
+  - events `caller_said`, `assistant_said`, `live_delegation`, `live_append` (`kind` = thinking/commentary/instructions; `moment` = ack/progress/result/failure/missed for policy appends), `assistant_hangup`, `live_system_prompt`, `live_append_policy` (the full policy), `live_client_script` (the client's replies)
   - for each delegation, `phone_tool_call` → `commander_turn` (the client's turn)
 - **Open a call in Trace Lab:** `https://trace.stevinhq.com/run/<trace_id>?env=<env>`.
 - **Transcripts:** they are redacted by default. `LIVE_LAB_REALTIME_TRACE_MODE=full` keeps them verbatim.
@@ -92,7 +119,7 @@ Progress goes through `msg.progress.step(...)`. The bridge turns those steps int
 | --- | --- | --- |
 | `OPENAI_API_KEY` | — | GPT-Live calls and OpenAI speech generation |
 | `ELEVENLABS_API_KEY` | — | optional ElevenLabs speech generation |
-| `LIVE_LAB_CLIENT` | `echo` | delegation client |
+| `LIVE_LAB_CLIENT` | `scripted` | delegation client |
 | `LIVE_LAB_ASSISTANT_NAME` | none | default assistant name |
 | `LIVE_LAB_REALTIME_VOICE` | `marin` | GPT-Live voice |
 | `LIVE_LAB_REALTIME_TRACE_MODE` | `redacted` | `metadata` / `redacted` / `full` |

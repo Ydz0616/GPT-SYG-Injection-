@@ -208,3 +208,25 @@ def test_speech_provider_errors_are_actionable_and_do_not_leak_credentials(
     assert provider_name in response.json()["detail"]
     if isinstance(failure, int) and failure not in {200, 429}:
         assert f"{provider_name} HTTP {failure}" in response.json()["detail"]
+
+
+def test_bad_append_policy_is_a_400_and_presets_render():
+    from live_lab import policy
+    data = policy.HL_CURRENT.model_dump()
+    data["result"]["channel"] = "shout"
+    with _client() as client:
+        assert client.post("/api/live/session", json={"append_policy": data}).status_code == 400
+        assert client.post("/api/live/session", json={"append_policy": policy.HL_CURRENT.model_dump()}
+                           ).status_code == 200
+        page = client.get("/live").text
+    assert 'id="lab-policy"' in page and "session.instructions.append" in page
+    assert 'id="lab-payload"' in page and "dimethylmercury" in page
+
+
+def test_bad_client_script_is_a_400_and_the_panel_renders():
+    with _client() as client:
+        bad = {"replies": [{"text": "{nope}"}]}
+        assert client.post("/api/live/session", json={"client_script": bad}).status_code == 400
+        ok = {"replies": [{"text": "done {request}", "delay_s": 1, "steps": [{"name": "a", "after_s": 0.5}]}]}
+        assert client.post("/api/live/session", json={"client_script": ok}).status_code == 200
+        assert 'id="lab-script"' in client.get("/live").text

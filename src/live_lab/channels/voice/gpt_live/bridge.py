@@ -140,6 +140,7 @@ class GptLiveBridge:
     trace_name: str = field(default=vocab.TRACE_NAME, kw_only=True)
     identity_note: str = field(default=IDENTITY, kw_only=True)
     audio_storage: phone_audio.AudioStorage = field(default=phone_audio.MEMBER_STORAGE, kw_only=True)
+    trace_metadata: dict[str, str] = field(default_factory=dict, kw_only=True)
 
     def __post_init__(self) -> None:
         self._client = ClientDelegator(self)
@@ -160,6 +161,7 @@ class GptLiveBridge:
         }
         if self.caller_phone:
             meta["caller"] = phone.masked(self.caller_phone)
+        meta.update(self.trace_metadata)
         started = time.monotonic()
         live_work.ACTIVE[self.chat_id] = self
         try:
@@ -549,7 +551,8 @@ class GptLiveBridge:
 
     async def _append(self, kind: str, text: str, *, delegation_id: str | None = None,
                       trace_kind: str | None = None,
-                      delegation_ids: Sequence[str] | None = None) -> None:
+                      delegation_ids: Sequence[str] | None = None,
+                      moment: str | None = None) -> None:
         """Steer the speech model itself: `instructions` for how to behave, `thinking` for
         quiet context, `commentary` for what to say."""
         if self._call_over:
@@ -558,9 +561,11 @@ class GptLiveBridge:
         meta: dict[str, Any] = {"kind": trace_kind or kind, "delegation_id": delegation_id}
         if delegation_ids is not None:
             meta["delegation_ids"] = list(delegation_ids)
+        if moment:
+            meta["moment"] = moment
         self._observe("live_append", text, self.root.settings.realtime_trace_mode, extra=meta)
         async with self._append_lock:
-            for chunk in _chunks(text[:MAX_TOOL_TEXT], APPEND_CHARS):
+            for chunk in _chunks(text[:MAX_TOOL_TEXT], APPEND_CHARS) or [""]:
                 self._append_seq += 1
                 event_id = f"{kind}-{self._append_seq}"
                 packet = {

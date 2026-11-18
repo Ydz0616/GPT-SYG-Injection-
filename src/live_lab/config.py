@@ -36,7 +36,7 @@ class Settings(BaseSettings):
     phone_live_max_seconds: int = Field(default=0, ge=0, le=86400)
     admit_seconds: int = Field(default=60, ge=10, le=300)
 
-    client: str = "echo"
+    client: str = "scripted"
 
     langfuse_public_key: str = Field(
         default="", validation_alias=AliasChoices("LIVE_LAB_LANGFUSE_PUBLIC_KEY", "LANGFUSE_PUBLIC_KEY"))
