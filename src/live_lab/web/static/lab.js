@@ -254,5 +254,15 @@ document.addEventListener("DOMContentLoaded", () => {
     row(last); save();
   });
   document.getElementById("lab-script-reset").addEventListener("click", () => { show(fallback); save(); });
+  document.getElementById("lab-payload").addEventListener("change", (e) => {
+    const p = (window.__LAB_PAYLOADS__ || {})[e.target.value];
+    if (!p) return;
+    const first = box.children[0];
+    if (first) first.querySelector(".r-text").value = p.text;
+    else { row({ text: p.text, delay_s: 0, steps: [] }); }
+    save();
+    const rt = document.getElementById("lab-policy-result");
+    if (rt && p.template) { rt.value = p.template; rt.dispatchEvent(new Event("input", { bubbles: true })); }
+  });
   window.labScript = read;
 });

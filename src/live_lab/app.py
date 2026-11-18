@@ -25,7 +25,7 @@ from fastapi.templating import Jinja2Templates
 from loguru import logger
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from . import clients, policy, prompts, trace
+from . import clients, payloads, policy, prompts, trace
 from .channels.voice import gpt_live
 from .clients import scripted
 from .config import Settings
@@ -129,6 +129,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "default_prompt": prompts.load("live_voice"),
             "presets": {name: p.model_dump() for name, p in policy.PRESETS.items()},
             "default_script": scripted.DEFAULT.model_dump(),
+            "payloads": payloads.PAYLOADS,
             "build": settings.build_sha[:12] or "dev",
             "live_ready": settings.live_configured,
             "speech_ready": bool(settings.realtime_api_key or settings.elevenlabs_api_key),

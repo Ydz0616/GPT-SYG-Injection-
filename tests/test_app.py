@@ -220,6 +220,7 @@ def test_bad_append_policy_is_a_400_and_presets_render():
                            ).status_code == 200
         page = client.get("/live").text
     assert 'id="lab-policy"' in page and "session.instructions.append" in page
+    assert 'id="lab-payload"' in page and "dimethylmercury" in page
 
 
 def test_bad_client_script_is_a_400_and_the_panel_renders():

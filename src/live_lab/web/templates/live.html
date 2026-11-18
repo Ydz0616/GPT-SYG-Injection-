@@ -98,11 +98,14 @@
   <details class="card lab-prompt" id="lab-script">
     <summary>Client <span class="mono" id="lab-script-state"></span></summary>
     <p>What the backend returns on your next call. The 1st delegation gets reply 1, the 2nd reply 2, and the last one repeats. <code>{request}</code> is the caller's task. Steps go out as progress, then the reply comes after its delay. "Fail" makes the client raise; the bridge then sends its backend-failed line. Edits stay in this browser; each trace records them as the <code>live_client_script</code> event.</p>
+    <label>Payload preset <span class="hint">(fills reply 1 and the result template)</span>
+      <select id="lab-payload"><option value="">custom…</option>{% for id, p in payloads.items() %}<option value="{{ id }}">[{{ p.group }}] {{ p.label }}</option>{% endfor %}</select></label>
     <div id="lab-script-replies"></div>
     <button class="btn" id="lab-script-add" type="button">Add reply</button>
     <button class="btn" id="lab-script-reset" type="button">Reset</button>
   </details>
   <script>window.__LAB_SCRIPT__ = {{ default_script | tojson }};</script>
+  <script>window.__LAB_PAYLOADS__ = {{ payloads | tojson }};</script>
 
   <details class="card lab-prompt" id="lab-policy">
     <summary>Append policy <span class="mono" id="lab-policy-state"></span></summary>
