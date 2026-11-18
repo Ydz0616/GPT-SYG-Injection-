@@ -106,8 +106,7 @@ PRESETS: dict[str, AppendPolicy] = {p.preset: p for p in (
     HL_CURRENT.model_copy(update={
         "preset": "instructions",
         "result": Moment(channel="instructions",
-                         template='The backend finished "{request}". Tell the caller now, in your '
-                                  "own words and their language: {output}"),
+                         template='Tell the caller now, in your own words and their language: {output}'),
         "session_note": HL_SESSION_NOTE.replace(
             "through commentary", "through instructions telling you what to say")}),
 )}

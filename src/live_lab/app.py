@@ -82,7 +82,7 @@ class Admission:
     user: str
     assistant_name: str = ""
     system_prompt: str = ""
-    append_policy: policy.AppendPolicy = policy.HL_CURRENT
+    append_policy: policy.AppendPolicy = field(default_factory=lambda: policy.PRESETS["instructions"])
     client_script: scripted.Script = scripted.DEFAULT
 
 
@@ -212,7 +212,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(400, f"system prompt is over {MAX_PROMPT_CHARS} characters")
         try:
             append_policy = (policy.AppendPolicy.model_validate(body["append_policy"])
-                             if body.get("append_policy") else policy.HL_CURRENT)
+                             if body.get("append_policy") else policy.PRESETS["instructions"])
         except ValidationError as exc:
             problems = "; ".join(f"{'.'.join(map(str, e['loc'])) or 'policy'}: {e['msg']}"
                                  for e in exc.errors())

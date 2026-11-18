@@ -192,7 +192,7 @@ document.addEventListener("DOMContentLoaded", () => {
   };
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem("lab.policy") || "null"); } catch (_) { saved = null; }
-  try { show(saved && saved.preset in presets ? saved : presets.commentary); } catch (_) { show(presets.commentary); }
+  try { show(saved && saved.preset in presets ? saved : presets.instructions); } catch (_) { show(presets.instructions); }
   refresh();
   $("lab-policy").addEventListener("input", refresh);
   $("lab-policy").addEventListener("change", refresh);

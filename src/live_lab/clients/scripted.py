@@ -52,7 +52,7 @@ class Script(BaseModel):
     replies: tuple[Reply, ...] = Field(min_length=1, max_length=20)
 
 
-DEFAULT = Script(replies=(Reply(text="Done. I looked up {request}; everything is in order.",
+DEFAULT = Script(replies=(Reply(text="Octopuses have two hearts.",
                                 delay_s=2, steps=(ScriptStep(name="looking it up", after_s=0.5),)),))
 
 
