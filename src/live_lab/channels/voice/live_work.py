@@ -93,6 +93,7 @@ class Job:
     delegation_id: str = ""
     caller_turn_id: str = ""
     revision: int = 1
+    append_kind: str = "commentary"  # how the client asked for its result to go back
 
     def elapsed(self) -> str:
         seconds = int(time.monotonic() - self.started) // NOTE_ELAPSED_STEP_S * NOTE_ELAPSED_STEP_S

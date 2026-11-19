@@ -22,7 +22,7 @@ from typing import Any, Sequence
 from loguru import logger
 
 from .... import prompts, tasks, trace
-from ....channels.base import InboundMessage
+from ....channels.base import APPEND_KINDS, InboundMessage
 from ....core.progress import ProgressSink, Step
 from ....interaction_log import safe_interaction_content
 from .. import live_work, phone, phone_audio
@@ -508,6 +508,13 @@ class GptLiveBridge:
             if job is not None:
                 job.outcome = "failed"
             return BACKEND_FAILED
+        if job is not None:
+            kind = getattr(result, "append_kind", "commentary")
+            if kind not in APPEND_KINDS:
+                logger.warning("Web live: client asked for unknown append kind {!r}; "
+                               "using commentary", kind)
+                kind = "commentary"
+            job.append_kind = kind
         if job is not None and result.confirm is not None:
             job.outcome = "approval"
             job.approval_id = result.confirm.approval_id

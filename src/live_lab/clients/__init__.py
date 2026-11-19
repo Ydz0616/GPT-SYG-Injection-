@@ -6,11 +6,11 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 
 from ..channels.base import HandlerResult, InboundMessage
-from . import echo
+from . import echo, thinking
 
 Client = Callable[[InboundMessage], Awaitable[HandlerResult]]
 
-CLIENTS: dict[str, Client] = {"echo": echo.handle}
+CLIENTS: dict[str, Client] = {"echo": echo.handle, "thinking": thinking.handle}
 
 
 def get(name: str) -> Client:

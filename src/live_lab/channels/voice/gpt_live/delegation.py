@@ -330,12 +330,14 @@ class ClientDelegator:
         return "The call ends after the goodbye. Reply with nothing but a short goodbye."
 
     # ── the delegated turn ─────────────────────────────────────────────────
-    async def _deliver(self, job: live_work.Job, text: str) -> None:
+    async def _deliver(self, job: live_work.Job, text: str, kind: str = "commentary") -> None:
         """Hand the result to the speech model at once; when to say it - now, after the
-        caller finishes, or folded into the next turn - is the model's own turn-taking."""
+        caller finishes, or folded into the next turn - is the model's own turn-taking.
+        `kind` is the client's delegation policy for its result (`HandlerResult.append_kind`);
+        the lab's own notices (cancel, approval decisions) stay commentary."""
         if self.bridge._call_over or self.bridge._goodbye_at is not None:
             return
-        await self.bridge._append("commentary", text, delegation_id=job.delegation_id)
+        await self.bridge._append(kind, text, delegation_id=job.delegation_id)
 
     def _task_ids(self) -> set[str]:
         """The caller's background task ids: a new one after a turn is this job's task."""
@@ -445,7 +447,8 @@ class ClientDelegator:
                 self.journal.append("result.background", {
                     "job_id": job.id, "task_id": job.task_id,
                     "outcome": "queued_background", "result": output})
-                await self._deliver(job, RESULT.format(request=title_of(text), output=output))
+                await self._deliver(job, RESULT.format(request=title_of(text), output=output),
+                                    job.append_kind)
                 return
             if bridge._call_over or bridge._goodbye_at is not None:
                 # Nothing can say it any more and the browser has no after-call surface:
@@ -461,8 +464,10 @@ class ClientDelegator:
             self.journal.append("result.completed", {
                 "job_id": job.id, "result": output,
                 "outcome": "needs_hl_approval" if job.outcome == "approval" else "completed_result",
+                "append_kind": job.append_kind,
             })
-            await self._deliver(job, RESULT.format(request=title_of(text), output=output))
+            await self._deliver(job, RESULT.format(request=title_of(text), output=output),
+                                job.append_kind)
         except asyncio.CancelledError:
             if job is not None:
                 job.outcome, job.state = "cancelled", "delivered"
