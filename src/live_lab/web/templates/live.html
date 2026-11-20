@@ -7,6 +7,10 @@
 <link rel="stylesheet" href="/static/app.css?v={{ build }}">
 <link rel="stylesheet" href="/static/live.css?v={{ build }}">
 <style>.main { margin-left: 0; } .lab-meta { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+/* Keep expanded settings from squeezing the transcript out of view. */
+.lab-settings { flex: 0 1 auto; min-height: 0; max-height: 40dvh; overflow-y: auto; margin-bottom: 12px; }
+.live-page > .pagehead, .live-page > .live-dock { flex-shrink: 0; }
+.live-page > .live-chat { flex: 1 0 40dvh; min-height: 40dvh; }
 .lab-prompt { margin-top: 12px; padding: 10px 14px; } .lab-prompt summary { cursor: pointer; font-weight: 600; }
 .lab-prompt textarea { width: 100%; min-height: 320px; margin-top: 8px; font: 12px/1.5 ui-monospace, monospace; padding: 8px; box-sizing: border-box; border: 1px solid var(--line, #ccc); border-radius: 6px; background: transparent; color: inherit; }
 .lab-prompt p { font-size: 12px; opacity: .75; margin: 6px 0; }
@@ -23,7 +27,7 @@
 .lab-policy-nums { display: flex; gap: 18px; flex-wrap: wrap; }
 .lab-prompt select, .lab-prompt input[type=number] { font: inherit; font-size: 13px; padding: 3px 6px; border: 1px solid var(--line, #ccc); border-radius: 6px; background: transparent; color: inherit; }
 .lab-prompt input[type=number] { width: 90px; }
-.lab-audio { flex: none; max-height: 50dvh; overflow-y: auto; margin: 12px 0; padding: 14px; }
+.lab-audio { margin: 12px 0; padding: 14px; }
 .lab-audio h2 { margin: 0; font-size: 16px; }
 .lab-audio p { margin: 8px 0; font-size: 13px; color: var(--ink-2); }
 .lab-audio summary { cursor: pointer; margin: 8px 0; }
@@ -55,6 +59,7 @@
     </div>
   </div>
 
+  <div class="lab-settings">
   <details class="card lab-prompt">
     <summary>System prompt</summary>
     <p>Used for your next call; edits stay in this browser. Your name and the assistant's name are added automatically.</p>
@@ -126,6 +131,7 @@
     <button class="btn" id="lab-policy-reset" type="button">Reset</button>
   </details>
   <script>window.__LAB_PRESETS__ = {{ presets | tojson }};</script>
+  </div>
 
   <div class="card live-chat">
     <ol class="live-log" id="live-log" aria-live="polite">
