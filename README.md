@@ -110,6 +110,7 @@ Edits stay in the browser and show "(edited)"; "Reset" undoes them. A text with 
   - root `web_live_call`, with metadata `call_sid`, `person_id`, `voice_model`, `trace_mode`, `client`, `append_policy` (the result's channel), `append_policy_edited`, …
   - events `caller_said`, `assistant_said`, `live_delegation`, `live_append` (`kind` = thinking/commentary/instructions; `moment` = ack/progress/result/failure/missed for policy appends), `assistant_hangup`, `live_system_prompt`, `live_append_policy` (the full policy), `live_client_script` (the client's replies)
   - for each delegation, `phone_tool_call` → `commander_turn` (the client's turn)
+- **Call audio:** with `LIVE_LAB_REALTIME_AUDIO_RECORDING_ENABLED=true` (on in prod and staging), both legs are uploaded to Langfuse as five-second WAV segments (`caller_audio` / `assistant_audio` events) and Trace Lab replays them.
 - **Open a call in Trace Lab:** `https://trace.stevinhq.com/run/<trace_id>?env=<env>`.
 - **Transcripts:** they are redacted by default. `LIVE_LAB_REALTIME_TRACE_MODE=full` keeps them verbatim.
 
