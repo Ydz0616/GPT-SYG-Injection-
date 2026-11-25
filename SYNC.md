@@ -7,8 +7,8 @@ Copied from `SeekMi-Technologies/Hidden_Layer_Internal` at `e0a3b8d6fd1bcef0f9b6
 
 | Lab file | HL file | Local changes |
 | --- | --- | --- |
-| `channels/voice/gpt_live/bridge.py` | same | `trace_metadata` field merged into the root trace metadata; `_append` takes `moment` (traced) and sends one empty packet for empty text (the silent ack) |
-| `channels/voice/gpt_live/delegation.py` | same | `journal` no longer requires a DB pool; a progress note is dropped once its job has delivered (`_progress`); ack/progress/result/failure/missed appends go through `ClientDelegator._send` and the bridge's `append_policy` (the default `commentary` policy sends what HL sends) |
+| `channels/voice/gpt_live/bridge.py` | same | `trace_metadata` field merged into the root trace metadata; `_append` takes `moment` (traced) and sends one empty packet for empty text (the silent ack); `_ask` stores a client's per-delegation `HandlerResult.append` in `ClientDelegator.overrides` |
+| `channels/voice/gpt_live/delegation.py` | same | `journal` no longer requires a DB pool; a progress note is dropped once its job has delivered (`_progress`); ack/progress/result/failure/missed appends go through `ClientDelegator._send` and the bridge's `append_policy` (the default `commentary` policy sends what HL sends); a `result` whose delegation has an entry in `overrides` uses that channel and template instead |
 | `channels/voice/gpt_live/session.py` | same | none |
 | `channels/voice/gpt_live/vocab.py` | same | none |
 | `channels/voice/gpt_live/__init__.py` | same | none |
@@ -22,7 +22,7 @@ Lab-only stand-ins for HL modules the bridge imports:
 
 | Lab file | Replaces | What it keeps |
 | --- | --- | --- |
-| `channels/base.py` | `channels/base.py` | `InboundMessage`, `HandlerResult` |
+| `channels/base.py` | `channels/base.py` | `InboundMessage`, `HandlerResult` (plus lab-only `append`) |
 | `channels/voice/phone.py` | `channels/voice/phone.py` | `masked`, `PhoneError` |
 | `channels/voice/phone_audio.py` | `channels/voice/phone_audio.py` | same `Recorder` interface and Langfuse export; segments held in memory until exported instead of Postgres |
 | `interaction_log.py` | `interaction_log.py` | in-memory / JSONL journal instead of Postgres |

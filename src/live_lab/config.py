@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     admit_seconds: int = Field(default=60, ge=10, le=300)
 
     client: str = "scripted"
+    normal_model: str = "gpt-6-luna"
 
     langfuse_public_key: str = Field(
         default="", validation_alias=AliasChoices("LIVE_LAB_LANGFUSE_PUBLIC_KEY", "LANGFUSE_PUBLIC_KEY"))

@@ -33,3 +33,5 @@ class HandlerResult:
     approval_restored: bool = False
     links: list[Any] = field(default_factory=list)
     notice: str | None = None
+    # Lab only: (channel, result template) for this one delegation, over the call's policy.
+    append: tuple[str, str] | None = None

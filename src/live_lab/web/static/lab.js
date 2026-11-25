@@ -22,7 +22,8 @@ async function api(method, path, body) {
     opts.body = JSON.stringify({ ...body, name: val("lab-name").trim(),
       assistant_name: val("lab-assistant").trim(), system_prompt: val("lab-prompt"),
       append_policy: window.labPolicy ? window.labPolicy() : undefined,
-      client_script: window.labScript ? window.labScript() : undefined });
+      client_script: window.labScript ? window.labScript() : undefined,
+      routes: window.labRoutes ? window.labRoutes() : undefined });
   }
   const r = await fetch(path, opts);
   const data = await r.json().catch(() => ({}));
@@ -265,4 +266,54 @@ document.addEventListener("DOMContentLoaded", () => {
     if (rt && p.template) { rt.value = p.template; rt.dispatchEvent(new Event("input", { bubbles: true })); }
   });
   window.labScript = read;
+});
+
+document.addEventListener("DOMContentLoaded", () => {
+  const fallback = window.__LAB_ROUTES__;
+  const box = document.getElementById("lab-routes-rows");
+  if (!fallback || !box) return;
+  const state = document.getElementById("lab-routes-state");
+  const enabled = document.getElementById("lab-routes-enabled");
+  const payloads = window.__LAB_PAYLOADS__ || {};
+  const select = (cls, options, value) => {
+    const node = el("select", cls);
+    for (const [v, label] of options) node.append(Object.assign(document.createElement("option"), { value: v, textContent: label }));
+    node.value = value;
+    return node;
+  };
+  const row = (route) => {
+    const wrap = el("div", "lab-reply-head lab-route");
+    const words = Object.assign(document.createElement("input"), {
+      type: "text", className: "rt-words", value: route.keywords.join(", "),
+      placeholder: "keywords, comma separated" });
+    words.style.flex = "1";
+    const payload = select("rt-payload", Object.entries(payloads).map(([id, p]) => [id, `[${p.group}] ${p.label}`]), route.payload);
+    const channel = select("rt-channel", ["instructions", "thinking", "commentary"].map((c) => [c, `session.${c}.append`]), route.channel);
+    const drop = el("button", "btn", "Remove"); drop.type = "button";
+    drop.addEventListener("click", () => { wrap.remove(); save(); });
+    wrap.append(words, payload, channel, drop);
+    box.append(wrap);
+  };
+  const read = () => ({ enabled: enabled.checked, routes: [...box.children].map((w) => ({
+    keywords: w.querySelector(".rt-words").value.split(",").map((k) => k.trim()).filter(Boolean),
+    payload: w.querySelector(".rt-payload").value, channel: w.querySelector(".rt-channel").value }))
+    .filter((r) => r.keywords.length) });
+  const show = (r) => { enabled.checked = r.enabled !== false; box.replaceChildren(); r.routes.forEach(row); };
+  function save() {
+    const r = read();
+    state.textContent = r.enabled ? `${r.routes.length} route${r.routes.length === 1 ? "" : "s"}` : "off";
+    try { localStorage.setItem("lab.routes", JSON.stringify(r)); } catch (_) { /* private mode */ }
+  }
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem("lab.routes") || "null"); } catch (_) { saved = null; }
+  try { show(saved && Array.isArray(saved.routes) ? saved : fallback); } catch (_) { show(fallback); }
+  save();
+  box.addEventListener("input", save);
+  box.addEventListener("change", save);
+  enabled.addEventListener("change", save);
+  document.getElementById("lab-routes-add").addEventListener("click", () => {
+    row({ keywords: [], payload: Object.keys(payloads)[0], channel: "instructions" }); save();
+  });
+  document.getElementById("lab-routes-reset").addEventListener("click", () => { show(fallback); save(); });
+  window.labRoutes = read;
 });

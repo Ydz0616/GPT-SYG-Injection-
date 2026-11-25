@@ -18,7 +18,7 @@ from loguru import logger
 from .... import tasks
 from ....core.progress import Step
 from ....interaction_log import InteractionJournal, safe_interaction_content
-from ....policy import HL_CURRENT, AppendPolicy
+from ....policy import HL_CURRENT, PLACEHOLDERS, AppendPolicy
 from .. import live_work
 
 if TYPE_CHECKING:
@@ -128,6 +128,8 @@ class ClientDelegator:
         self._conversation: list[dict] = []
         self._turn_text: dict[str, str] = {}
         self._last_caller_turn = ""
+        # Per-delegation (channel, result template) a client chose, over the call's policy.
+        self.overrides: dict[str, tuple[str, str]] = {}
 
     # ── lifecycle ──────────────────────────────────────────────────────────
     async def close(self) -> None:
@@ -154,6 +156,9 @@ class ClientDelegator:
         """Send one of the client's moments (ack/progress/result/failure/missed) on the
         channel, and with the text, the call's append policy gives it."""
         channel, text = self.policy.render(moment, **values)
+        if moment == "result" and delegation_id in self.overrides:
+            channel, template = self.overrides[delegation_id]
+            text = template.format(**{k: values.get(k, "") for k in PLACEHOLDERS["result"]})
         if channel != "none":
             await self.bridge._append(channel, text, delegation_id=delegation_id, moment=moment)
 

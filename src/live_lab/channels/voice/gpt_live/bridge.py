@@ -510,6 +510,8 @@ class GptLiveBridge:
             if job is not None:
                 job.outcome = "failed"
             return BACKEND_FAILED
+        if job is not None and job.delegation_id and result.append:
+            self._client.overrides[job.delegation_id] = result.append
         if job is not None and result.confirm is not None:
             job.outcome = "approval"
             job.approval_id = result.confirm.approval_id

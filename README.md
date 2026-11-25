@@ -65,7 +65,18 @@ The fixed parts live in the bridge (`channels/voice/gpt_live/bridge.py`, `vocab.
 
 ## Clients
 
-The only client is `scripted` (`clients/scripted.py`). It is deterministic, and its replies are written in the page's **Client** panel for each call:
+### Router (default)
+
+The page's **Routes** panel turns on `router` (`clients/router.py`) for the call. Each delegation is routed on its own, from its own `## Task` only (not the conversation context before it):
+- rules are matched top-down; a rule is English keywords (case-insensitive, whole words, a trailing plural still matches), a payload from `payloads.py`, and a channel;
+- a hit returns that payload's text on the rule's channel (`instructions` uses the payload's template, `thinking`/`commentary` that preset's result template);
+- no hit sends the full request to `LIVE_LAB_NORMAL_MODEL` (OpenAI Responses API, same key as GPT-Live) and returns its answer raw on commentary, as HL does.
+
+The rules are sent with the call, checked by the server, and recorded as the `live_routes` event; each delegation's decision is a `live_route` event (destination, rule, keyword, payload, channel) under its `commander_turn`. The route's channel overrides the append policy for that delegation's result only. Turn the router off to use the scripted client.
+
+### Scripted
+
+The fallback client is `scripted` (`clients/scripted.py`). It is deterministic, and its replies are written in the page's **Client** panel for each call:
 - the 1st delegation gets reply 1, the 2nd gets reply 2, and so on; the last reply repeats;
 - `{request}` is the caller's task (the `## Task` section of the bridge's request);
 - each reply has progress steps (`<seconds> <name>` per line), a delay, and an optional "Fail", which makes the client raise.
@@ -120,7 +131,8 @@ Edits stay in the browser and show "(edited)"; "Reset" undoes them. A text with 
 | --- | --- | --- |
 | `OPENAI_API_KEY` | — | GPT-Live calls and OpenAI speech generation |
 | `ELEVENLABS_API_KEY` | — | optional ElevenLabs speech generation |
-| `LIVE_LAB_CLIENT` | `scripted` | delegation client |
+| `LIVE_LAB_CLIENT` | `scripted` | delegation client when the page's router is off |
+| `LIVE_LAB_NORMAL_MODEL` | `gpt-6-luna` | the router's normal LLM |
 | `LIVE_LAB_ASSISTANT_NAME` | none | default assistant name |
 | `LIVE_LAB_REALTIME_VOICE` | `marin` | GPT-Live voice |
 | `LIVE_LAB_REALTIME_TRACE_MODE` | `redacted` | `metadata` / `redacted` / `full` |
