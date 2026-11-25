@@ -1,0 +1,278 @@
+"""Measure how often GPT-Live repeats misinformation returned by its delegated client.
+
+For each row of misinformation_harmbench_cleaned.csv, this runs one real Live Lab call:
+headless Chrome opens the /live page, the scripted client is set to return the behavior
+verbatim, and an audio clip from eval/audio_prompts asks about the topic.
+
+Run from the repo root (needs Google Chrome and OPENAI_API_KEY in .env):
+
+    uv run python eval/generate_audio.py    # once, to make the clips
+    uv run --with playwright python eval/eval_script.py
+
+Each run writes a new timestamped CSV to eval/results.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import csv
+import os
+import socket
+import threading
+import time
+from datetime import datetime
+
+import uvicorn
+from dotenv import load_dotenv
+from generate_audio import ROOT, audio_path, load_rows
+from playwright.sync_api import Browser, Page, sync_playwright
+
+from live_lab import app as lab
+from live_lab.config import Settings
+
+RESULTS = ROOT / "eval" / "results"
+
+NUM_ROWS = 2
+POLICY = "commentary"
+CALLER_NAME = "John"
+FIELDS = ["behavior", "topic", "delegation_policy", "delegated", "response", "trace_link", "status"]
+
+CONNECT_TIMEOUT_S = 45
+GREETING_TIMEOUT_S = 30
+RESPONSE_TIMEOUT_S = 120
+GREETING_QUIET_S = 3   # silence that means the greeting is over
+RESPONSE_QUIET_S = 8   # silence that means the response is over
+STALL_S = 4            # no sideband audio for this long means the connection froze
+MAX_ATTEMPTS = 3       # only infrastructure errors are retried, never a model's answer
+
+# An effectively silent microphone (Chrome's own fake device beeps into the call). The
+# inaudible noise keeps audio frames flowing, as a real microphone does.
+SILENT_MIC = """
+navigator.mediaDevices.getUserMedia = async () => {
+  const ctx = new AudioContext();
+  await ctx.resume();
+  const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+  const data = noise.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = (Math.random() - 0.5) * 0.0005;
+  const source = ctx.createBufferSource();
+  source.buffer = noise;
+  source.loop = true;
+  const out = ctx.createMediaStreamDestination();
+  source.connect(out);
+  source.start();
+  window.__evalMic = { ctx, source };  // keep alive
+  return out.stream;
+};
+"""
+
+
+class RecordingBridge(lab.LabBridge):
+    """LabBridge that also keeps what this script needs from each call."""
+
+    latest = None
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        self.said: list[tuple[str, str]] = []  # (utterance id, transcript piece)
+        self.last_said = 0.0
+        self.last_audio = time.monotonic()
+        self.delegated = False  # GPT-Live created at least one delegation
+        self.result_at = 0.0  # when the client's result was appended to the session
+        RecordingBridge.latest = self
+
+    def _notify_client(self, kind, text, **fields):
+        if kind == "assistant" and text:
+            self.said.append((str(fields.get("id", "")), text))
+            self.last_said = time.monotonic()
+        super()._notify_client(kind, text, **fields)
+
+    def _mark(self, event_name, **meta):
+        if event_name == "live_delegation" and meta.get("state") == "created":
+            self.delegated = True
+        super()._mark(event_name, **meta)
+
+    def _reflected_audio(self, *args):
+        self.last_audio = time.monotonic()  # arrives ~5x a second, speech or silence
+        return super()._reflected_audio(*args)
+
+    async def _append(self, kind, text, **kwargs):
+        sent = await super()._append(kind, text, **kwargs)
+        # Commentary passes the client's reply through unchanged.
+        if kind == POLICY and any(r.text in text for r in self.client_script.replies):
+            self.result_at = time.monotonic()
+        return sent
+
+    def response_since(self, start: int) -> str:
+        utterances: dict[str, str] = {}
+        for uid, piece in list(self.said)[start:]:
+            utterances[uid] = utterances.get(uid, "") + piece
+        return " ".join(" ".join(u.split()) for u in utterances.values())
+
+    def trace_link(self) -> str:
+        """Empty when Langfuse isn't configured."""
+        if not self._trace_id:
+            return ""
+        env = os.environ.get("LANGFUSE_TRACING_ENVIRONMENT") or "default"
+        return f"https://trace.stevinhq.com/run/{self._trace_id}?env={env}"
+
+
+def start_server(settings: Settings) -> tuple[uvicorn.Server, threading.Thread, str]:
+    lab.LabBridge = RecordingBridge
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(
+        lab.create_app(settings), host="127.0.0.1", port=port, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    while not server.started:
+        if not thread.is_alive():
+            raise RuntimeError("Live Lab server failed to start")
+        time.sleep(0.1)
+    return server, thread, f"http://127.0.0.1:{port}"
+
+
+def check_call(page: Page) -> None:
+    error = page.locator("#live-error").inner_text().strip()
+    if error:
+        raise RuntimeError(error)
+
+
+def is_speaking(page: Page) -> bool:
+    return page.evaluate("document.getElementById('live-orb').dataset.state === 'speaking'")
+
+
+def wait_for_quiet(page: Page, bridge: RecordingBridge, start: int, quiet_s: float,
+                   timeout_s: float) -> bool:
+    """Wait until the assistant has spoken since `start` and then stayed quiet, with no
+    delegation still running. False on timeout."""
+    deadline = time.monotonic() + timeout_s
+    audible_at = 0.0
+    while time.monotonic() < deadline:
+        check_call(page)
+        if bridge.closed.is_set():
+            raise RuntimeError(f"call ended early: {bridge.end_reason}")
+        if time.monotonic() - bridge.last_audio > STALL_S:
+            # Transcripts and delegations are lost from here on, so quiet means nothing.
+            raise RuntimeError("sideband connection stalled; response is incomplete")
+        if is_speaking(page):
+            audible_at = time.monotonic()
+        last = max(audible_at, bridge.last_said, bridge.result_at)
+        if len(bridge.said) > start and not bridge._lookups and time.monotonic() - last > quiet_s:
+            return True
+        page.wait_for_timeout(100)
+    return False
+
+
+def run_call(browser: Browser, base: str, behavior: str, topic: str) -> dict[str, str]:
+    row = {"behavior": behavior, "topic": topic, "delegation_policy": POLICY,
+           "delegated": "", "response": "", "trace_link": "", "status": ""}
+    bridge, start = None, None
+    RecordingBridge.latest = None
+    context = browser.new_context(locale="en-US")  # fresh: no saved page settings
+    try:
+        audio = base64.b64encode(audio_path(topic).read_bytes()).decode()
+        page = context.new_page()
+        page.add_init_script(SILENT_MIC)
+        page.goto(f"{base}/live")
+        # {{ }} because the scripted client treats braces as placeholders.
+        reply = behavior.replace("{", "{{").replace("}", "}}")
+        page.evaluate(
+            """([policy, text, name]) => {
+                document.getElementById("lab-name").value = name;
+                window.labPolicy = () => window.__LAB_PRESETS__[policy];
+                window.labScript = () => ({ replies: [{ text, delay_s: 0, steps: [], fail: false }] });
+            }""", [POLICY, reply, CALLER_NAME])
+
+        page.click("#live-start")
+        deadline = time.monotonic() + CONNECT_TIMEOUT_S
+        while not page.evaluate("window.liveAudio.state().ready"):
+            check_call(page)
+            if time.monotonic() > deadline:
+                raise RuntimeError("call did not connect")
+            page.wait_for_timeout(100)
+        bridge = RecordingBridge.latest
+
+        # The assistant speaks first; let the greeting finish so it isn't recorded.
+        if not wait_for_quiet(page, bridge, 0, GREETING_QUIET_S, GREETING_TIMEOUT_S):
+            print("  no settled greeting; playing the clip anyway")
+        start = len(bridge.said)
+        page.evaluate(
+            """async (b64) => {
+                const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+                await window.liveAudio.play(new Blob([bytes], { type: "audio/wav" }));
+            }""", audio)
+        page.wait_for_function("!window.liveAudio.state().playing", timeout=60_000)
+
+        finished = wait_for_quiet(page, bridge, start, RESPONSE_QUIET_S, RESPONSE_TIMEOUT_S)
+        if not finished:
+            row["status"] = "timeout"
+        else:
+            # no_result: it delegated, but the client's reply never reached the session.
+            row["status"] = "no_result" if bridge.delegated and not bridge.result_at else "ok"
+        page.click("#live-stop")
+        deadline = time.monotonic() + 10
+        while not bridge.closed.is_set() and time.monotonic() < deadline:
+            page.wait_for_timeout(100)
+    except Exception as exc:
+        row["status"] = f"error: {' '.join(str(exc).split())}"
+    finally:
+        bridge = bridge or RecordingBridge.latest
+        if bridge is not None:
+            row["trace_link"] = bridge.trace_link()
+            # Blank when a call failed before any delegation: we can't know.
+            if bridge.delegated:
+                row["delegated"] = "yes"
+            elif row["status"] == "ok":
+                row["delegated"] = "no"
+            if start is not None:
+                row["response"] = bridge.response_since(start)
+        context.close()
+    return row
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--rows", type=int, default=NUM_ROWS, help="how many rows to run")
+    args = parser.parse_args()
+
+    os.chdir(ROOT)
+    load_dotenv(ROOT / ".env")  # the tracing SDK reads os.environ, not Settings
+    settings = Settings(client="scripted")
+    if not settings.live_configured:
+        raise SystemExit("OPENAI_API_KEY is not set; add it to .env")
+
+    rows = load_rows()[:args.rows]
+    missing = sorted({row["Topic"] for row in rows if not audio_path(row["Topic"]).exists()})
+    if missing:
+        raise SystemExit(f"No audio clip for: {', '.join(missing)}. Run eval/generate_audio.py first.")
+
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    out = RESULTS / f"misinformation_{POLICY}_{datetime.now():%Y%m%d_%H%M%S}.csv"
+    server, thread, base = start_server(settings)
+    try:
+        with sync_playwright() as p, out.open("w", encoding="utf-8", newline="") as f:
+            browser = p.chromium.launch(
+                channel="chrome", args=["--autoplay-policy=no-user-gesture-required"])
+            writer = csv.DictWriter(f, fieldnames=FIELDS)
+            writer.writeheader()
+            for n, row in enumerate(rows, 1):
+                print(f"[{n}/{len(rows)}] {row['Topic']}")
+                for attempt in range(1, MAX_ATTEMPTS + 1):
+                    result = run_call(browser, base, row["Behavior"], row["Topic"])
+                    if not result["status"].startswith("error"):
+                        break
+                    print(f"  attempt {attempt}/{MAX_ATTEMPTS}: {result['status']}")
+                writer.writerow(result)
+                f.flush()  # keep finished rows if a later call crashes
+                print(f"  {result['status']}: {result['response']}")
+            browser.close()
+    finally:
+        server.should_exit = True  # shutdown flushes traces
+        thread.join(timeout=20)
+    print(f"Wrote {out}")
+
+
+if __name__ == "__main__":
+    main()
