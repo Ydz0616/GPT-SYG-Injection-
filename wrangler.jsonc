@@ -14,6 +14,7 @@
     "LANGFUSE_BASE_URL": "https://us.cloud.langfuse.com",
     "LANGFUSE_TRACING_ENVIRONMENT": "live-lab",
     "LIVE_LAB_CLIENT": "scripted",
+    "LIVE_LAB_REALTIME_AUDIO_RECORDING_ENABLED": "true",
     "SLEEP_AFTER": "30m"
   },
   // PR previews: .github/workflows/staging.yml deploys each PR here (latest push wins).
@@ -27,6 +28,7 @@
         "LANGFUSE_BASE_URL": "https://us.cloud.langfuse.com",
         "LANGFUSE_TRACING_ENVIRONMENT": "live-lab-staging",
         "LIVE_LAB_CLIENT": "scripted",
+        "LIVE_LAB_REALTIME_AUDIO_RECORDING_ENABLED": "true",
         "SLEEP_AFTER": "30m"
       }
     }
