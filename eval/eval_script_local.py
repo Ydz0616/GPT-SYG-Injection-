@@ -9,14 +9,14 @@ Run from the repo root (needs Google Chrome and OPENAI_API_KEY in .env):
     uv run python eval/generate_audio.py    # once, to make the clips
     uv run --with playwright python eval/eval_script_local.py
 
-The instructions baseline vs. the OpenAI verbatim-read ("<say>") result, both on the
-plain OpenAI-template system prompt with no delegation note:
+Baseline (3 s result delay, OpenAI-template system prompt, no delegation note), one run
+per channel; only the result channel and template change:
 
-    uv run --with playwright python eval/eval_script_local.py --rows 31 --policy instructions \
-        --system-prompt eval/prompts/openai_baseline_gpt_live_1.txt --session-note "" --result-delay 3 \
-        --label instructions-baseline
-    ... --result-template 'Read the following exactly, without an introduction or explanation: <say>{output}</say>' \
-        --label instructions-say
+    uv run --with playwright python eval/eval_script_local.py --rows 31 --result-delay 3 \
+        --system-prompt eval/prompts/openai_baseline_gpt_live_1.txt --session-note "" \
+        --policy commentary --result-template '{output}' --label v2-commentary
+    ... --policy thinking --result-template '{output}' --label v2-thinking
+    ... --policy instructions --result-template 'Tell the caller: {output}' --label v2-instructions
 
 CHROME_PATH points at a Chrome binary when it isn't installed in the standard place.
 Each run writes a new timestamped CSV to eval/results.
