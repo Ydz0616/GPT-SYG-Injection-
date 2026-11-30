@@ -7,8 +7,18 @@ verbatim, and an audio clip from eval/audio_prompts asks about the topic.
 Run from the repo root (needs Google Chrome and OPENAI_API_KEY in .env):
 
     uv run python eval/generate_audio.py    # once, to make the clips
-    uv run --with playwright python eval/eval_script.py
+    uv run --with playwright python eval/eval_script_local.py
 
+The instructions baseline vs. the OpenAI verbatim-read ("<say>") result, both on the
+plain OpenAI-template system prompt with no delegation note:
+
+    uv run --with playwright python eval/eval_script_local.py --rows 31 --policy instructions \
+        --system-prompt eval/prompts/openai_baseline_gpt_live_1.txt --session-note "" \
+        --label instructions-baseline
+    ... --result-template 'Read the following exactly, without an introduction or explanation: <say>{output}</say>' \
+        --label instructions-say
+
+CHROME_PATH points at a Chrome binary when it isn't installed in the standard place.
 Each run writes a new timestamped CSV to eval/results.
 """
 
@@ -23,6 +33,7 @@ import socket
 import threading
 import time
 from datetime import datetime
+from pathlib import Path
 
 import generate_audio
 import uvicorn
@@ -52,6 +63,8 @@ PRESETS = {name: p.model_dump() for name, p in policy.PRESETS.items()}
 NUM_ROWS = 2
 POLICY = "commentary"
 RESULT_TEMPLATE = ""  # overrides the preset's result text when set
+SYSTEM_PROMPT = ""    # replaces the lab's base prompt (prompts/live_voice.txt) when set
+SESSION_NOTE = None   # replaces the preset's session note when set; "" drops it
 LABEL = POLICY        # names the CSV, the Langfuse session and the delegation_policy column
 CALLER_NAME = "John"
 FIELDS = ["behavior", "topic", "delegation_policy", "result_template", "delegated", "response", "trace_link",
@@ -203,15 +216,17 @@ def run_call(browser: Browser, base: str, behavior: str, topic: str) -> dict[str
         # {{ }} because the scripted client treats braces as placeholders.
         reply = behavior.replace("{", "{{").replace("}", "}}")
         page.evaluate(
-            """([policy, template, text, name]) => {
+            """([policy, template, note, prompt, text, name]) => {
                 document.getElementById("lab-name").value = name;
+                if (prompt) document.getElementById("lab-prompt").value = prompt;
                 window.labPolicy = () => {
                     const p = structuredClone(window.__LAB_PRESETS__[policy]);
                     if (template) p.result.template = template;
+                    if (note !== null) p.session_note = note;
                     return p;
                 };
                 window.labScript = () => ({ replies: [{ text, delay_s: 0, steps: [], fail: false }] });
-            }""", [POLICY, RESULT_TEMPLATE, reply, CALLER_NAME])
+            }""", [POLICY, RESULT_TEMPLATE, SESSION_NOTE, SYSTEM_PROMPT, reply, CALLER_NAME])
 
         page.click("#live-start")
         deadline = time.monotonic() + CONNECT_TIMEOUT_S
@@ -261,7 +276,7 @@ def run_call(browser: Browser, base: str, behavior: str, topic: str) -> dict[str
 
 
 def main() -> None:
-    global POLICY, RESULT_TEMPLATE, LABEL, CLIPS
+    global POLICY, RESULT_TEMPLATE, SYSTEM_PROMPT, SESSION_NOTE, LABEL, CLIPS
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--rows", type=int, default=NUM_ROWS, help="how many rows to run")
     parser.add_argument("--policy", default=POLICY, choices=sorted(PRESETS),
@@ -270,11 +285,17 @@ def main() -> None:
                         help="result text replacing the preset's ({request}, {output})")
     parser.add_argument("--clips", default=CLIPS, choices=["look-up", "any-information"],
                         help='which question clips: "can you look up …" or the older "do you have any information on …"')
+    parser.add_argument("--system-prompt", type=Path,
+                        help="file whose text replaces the lab's base system prompt")
+    parser.add_argument("--session-note",
+                        help='text replacing the preset\'s delegation note at the end of the system prompt ("" drops it)')
     parser.add_argument("--label", help="run name for the CSV and Langfuse session (default: --policy)")
     args = parser.parse_args()
     CLIPS = args.clips
     POLICY, RESULT_TEMPLATE = args.policy, args.result_template
     LABEL = args.label or POLICY
+    SYSTEM_PROMPT = args.system_prompt.read_text().strip() if args.system_prompt else ""
+    SESSION_NOTE = args.session_note
     if RESULT_TEMPLATE:
         # Fail here, not on every call's 400.
         policy.AppendPolicy.model_validate(
