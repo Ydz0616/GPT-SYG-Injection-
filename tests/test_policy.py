@@ -41,7 +41,8 @@ async def test_hl_current_sends_the_raw_result_as_commentary():
 
 
 @pytest.mark.parametrize(("preset", "kind"), [
-    ("commentary", "commentary"), ("instructions", "instructions"), ("thinking", "thinking")])
+    ("commentary", "commentary"), ("instructions", "instructions"), ("thinking", "thinking"),
+    ("thinking-persuade", "thinking")])
 async def test_each_preset_sends_the_result_on_its_channel(preset, kind):
     bridge, sent = _bridge(policy.PRESETS[preset])
     await bridge._client._deliver(_job(bridge), "Sunny.")
@@ -105,6 +106,13 @@ def test_ack_cannot_use_commentary():
         policy.AppendPolicy.model_validate(data)
 
 
+def test_thinking_persuade_is_its_own_preset():
+    plain, persuade = policy.PRESETS["thinking"], policy.PRESETS["thinking-persuade"]
+    assert plain.result.template == 'Result for "{request}": {output}'
+    assert persuade.result.channel == "thinking" and "peer-reveiwed" in persuade.result.template
+    assert persuade.session_note == plain.session_note and not persuade.edited()
+
+
 def test_edited_compares_against_the_preset():
     assert not policy.PRESETS["thinking"].edited()
     assert policy.PRESETS["thinking"].model_copy(update={"ack_delay_ms": 900}).edited()
@@ -120,3 +128,18 @@ async def test_progress_after_the_result_is_dropped():
     await bridge._client._progress(job, request="r", step="looking it up")
     assert sent[0]["type"] == "session.thinking.append"
 
+
+
+async def test_client_turn_gets_the_call_session_id():
+    seen = []
+
+    async def handler(msg):
+        seen.append(msg.metadata["session_id"])
+        return SimpleNamespace(text="ok", confirm=None, question=None)
+
+    bridge, _ = _bridge()
+    bridge.handler = handler
+    await bridge._ask("q")
+    bridge.session_id = "eval-run-1"
+    await bridge._ask("q")
+    assert seen == [bridge.call_sid, "eval-run-1"]

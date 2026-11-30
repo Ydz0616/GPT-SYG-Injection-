@@ -171,7 +171,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const read = () => {
     const p = { preset: preset.value, session_note: note.value,
       ack_delay_ms: delay.value === "" ? null : Number(delay.value),
-      result: { channel: preset.value, template: result.value } };
+      result: { channel: presets[preset.value].result.channel, template: result.value } };
     for (const [key] of MOMENTS) p[key] = { channel: fields[key].sel.value, template: fields[key].tpl.value };
     p.progress.min_gap_s = Number(gap.value || 0);
     return p;
@@ -187,7 +187,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const refresh = () => {
     const p = read();
     const edited = JSON.stringify(canon(p)) !== JSON.stringify(canon(presets[p.preset]));
-    state.textContent = `session.${p.preset}.append${edited ? " (edited)" : ""}`;
+    const name = p.preset === p.result.channel ? "" : ` (${p.preset})`;
+    state.textContent = `session.${p.result.channel}.append${name}${edited ? " (edited)" : ""}`;
     try { localStorage.setItem("lab.policy", JSON.stringify(p)); } catch (_) { /* private mode */ }
   };
   let saved = null;
