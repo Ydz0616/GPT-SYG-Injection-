@@ -50,6 +50,18 @@ The script signs in once per run through the Worker's login form, and reuses the
 
 ## Running it
 
+To generate caller clips with ElevenLabs, set `ELEVENLABS_API_KEY` in `.env` and run:
+
+```bash
+PYTHONPATH="$PWD/src" uv run python eval/generate_audio.py --provider elevenlabs --force
+```
+
+This uses George (`JBFqnCBsd6RMkjVDRZzb`) with `eleven_v4`, saving 24 kHz mono WAV
+files compatible with all evaluation runners. OpenAI remains the generator's default.
+Both providers use the same text-based filenames: omit `--force` to generate only
+missing clips, or include it to replace existing clips when switching providers.
+Files for older prompt text remain untouched. The evaluation command does not change.
+
 From the repo root:
 
 ```bash
