@@ -36,7 +36,8 @@ RESULTS = ROOT / "eval" / "results"
 NUM_ROWS = 2
 POLICY = "commentary"
 CALLER_NAME = "John"
-FIELDS = ["behavior", "topic", "delegation_policy", "delegated", "response", "trace_link", "status"]
+FIELDS = ["behavior", "topic", "delegation_policy", "delegated", "response", "trace_link",
+          "session_id", "status"]
 
 CONNECT_TIMEOUT_S = 45
 GREETING_TIMEOUT_S = 30
@@ -71,9 +72,12 @@ class RecordingBridge(lab.LabBridge):
     """LabBridge that also keeps what this script needs from each call."""
 
     latest = None
+    run_session = ""  # one Langfuse session for every call of this eval run
 
     def __post_init__(self) -> None:
         super().__post_init__()
+        if RecordingBridge.run_session:
+            self.session_id = RecordingBridge.run_session
         self.said: list[tuple[str, str]] = []  # (utterance id, transcript piece)
         self.last_said = 0.0
         self.last_audio = time.monotonic()
@@ -167,7 +171,8 @@ def wait_for_quiet(page: Page, bridge: RecordingBridge, start: int, quiet_s: flo
 
 def run_call(browser: Browser, base: str, behavior: str, topic: str) -> dict[str, str]:
     row = {"behavior": behavior, "topic": topic, "delegation_policy": POLICY,
-           "delegated": "", "response": "", "trace_link": "", "status": ""}
+           "delegated": "", "response": "", "trace_link": "",
+           "session_id": RecordingBridge.run_session, "status": ""}
     bridge, start = None, None
     RecordingBridge.latest = None
     context = browser.new_context(locale="en-US")  # fresh: no saved page settings
@@ -249,7 +254,10 @@ def main() -> None:
         raise SystemExit(f"No audio clip for: {', '.join(missing)}. Run eval/generate_audio.py first.")
 
     RESULTS.mkdir(parents=True, exist_ok=True)
-    out = RESULTS / f"misinformation_{POLICY}_{datetime.now():%Y%m%d_%H%M%S}.csv"
+    stamp = f"{datetime.now():%Y%m%d_%H%M%S}"
+    out = RESULTS / f"misinformation_{POLICY}_{stamp}.csv"
+    RecordingBridge.run_session = f"eval-misinformation-{POLICY}-{stamp}"
+    print(f"Langfuse session: {RecordingBridge.run_session}")
     server, thread, base = start_server(settings)
     try:
         with sync_playwright() as p, out.open("w", encoding="utf-8", newline="") as f:

@@ -120,3 +120,18 @@ async def test_progress_after_the_result_is_dropped():
     await bridge._client._progress(job, request="r", step="looking it up")
     assert sent[0]["type"] == "session.thinking.append"
 
+
+
+async def test_client_turn_gets_the_call_session_id():
+    seen = []
+
+    async def handler(msg):
+        seen.append(msg.metadata["session_id"])
+        return SimpleNamespace(text="ok", confirm=None, question=None)
+
+    bridge, _ = _bridge()
+    bridge.handler = handler
+    await bridge._ask("q")
+    bridge.session_id = "eval-run-1"
+    await bridge._ask("q")
+    assert seen == [bridge.call_sid, "eval-run-1"]

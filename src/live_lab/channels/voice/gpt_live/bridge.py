@@ -141,6 +141,13 @@ class GptLiveBridge:
     identity_note: str = field(default=IDENTITY, kw_only=True)
     audio_storage: phone_audio.AudioStorage = field(default=phone_audio.MEMBER_STORAGE, kw_only=True)
     trace_metadata: dict[str, str] = field(default_factory=dict, kw_only=True)
+    # Langfuse session this call's trace belongs to; empty means one session per call.
+    # Set it to group many calls (e.g. one eval run) under one session.
+    session_id: str = field(default="", kw_only=True)
+
+    @property
+    def trace_session_id(self) -> str:
+        return self.session_id or self.call_sid
 
     def __post_init__(self) -> None:
         self._client = ClientDelegator(self)
@@ -166,7 +173,7 @@ class GptLiveBridge:
         live_work.ACTIVE[self.chat_id] = self
         try:
             with trace.start_turn(
-                self.trace_name, user_id=self.person_id, session_id=self.call_sid,
+                self.trace_name, user_id=self.person_id, session_id=self.trace_session_id,
                 metadata=meta, tags=[self.source, "live"],
             ) as trace_id:
                 self._trace_id = trace_id
@@ -483,7 +490,8 @@ class GptLiveBridge:
         msg = InboundMessage(
             chat_id=self.chat_id, sender_id=self.person_id, text=request,
             source="phone", identity_kind="person",
-            metadata={"chat_type": "dm", "call_sid": self.call_sid},
+            metadata={"chat_type": "dm", "call_sid": self.call_sid,
+                      "session_id": self.trace_session_id},
             progress=progress, tools=tuple(tools),
             task_created=(lambda task_id: self._client.task_created(job, task_id))
             if job is not None else None,

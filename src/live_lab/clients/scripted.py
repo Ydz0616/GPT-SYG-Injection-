@@ -68,7 +68,9 @@ def make(script: Script = DEFAULT):
         count += 1
         reply = script.replies[index]
         with trace.start_turn(
-            "commander_turn", msg.text, user_id=msg.sender_id, session_id=msg.chat_id,
+            # The call's Langfuse session, so the turn groups with the trace it nests in.
+            "commander_turn", msg.text, user_id=msg.sender_id,
+            session_id=msg.metadata.get("session_id") or msg.chat_id,
             metadata={"client": NAME, "reply": index + 1},
         ) as trace_id:
             for n, step in enumerate(reply.steps):
