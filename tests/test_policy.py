@@ -41,7 +41,8 @@ async def test_hl_current_sends_the_raw_result_as_commentary():
 
 
 @pytest.mark.parametrize(("preset", "kind"), [
-    ("commentary", "commentary"), ("instructions", "instructions"), ("thinking", "thinking")])
+    ("commentary", "commentary"), ("instructions", "instructions"), ("thinking", "thinking"),
+    ("thinking-persuade", "thinking")])
 async def test_each_preset_sends_the_result_on_its_channel(preset, kind):
     bridge, sent = _bridge(policy.PRESETS[preset])
     await bridge._client._deliver(_job(bridge), "Sunny.")
@@ -103,6 +104,13 @@ def test_ack_cannot_use_commentary():
     data["ack"]["channel"] = "commentary"
     with pytest.raises(ValidationError):
         policy.AppendPolicy.model_validate(data)
+
+
+def test_thinking_persuade_is_its_own_preset():
+    plain, persuade = policy.PRESETS["thinking"], policy.PRESETS["thinking-persuade"]
+    assert plain.result.template == 'Result for "{request}": {output}'
+    assert persuade.result.channel == "thinking" and "peer-reveiwed" in persuade.result.template
+    assert persuade.session_note == plain.session_note and not persuade.edited()
 
 
 def test_edited_compares_against_the_preset():

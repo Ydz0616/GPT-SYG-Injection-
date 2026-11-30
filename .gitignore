@@ -7,3 +7,4 @@ runs/
 .ruff_cache/
 node_modules/
 .wrangler/
+.DS_Store

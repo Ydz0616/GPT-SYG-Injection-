@@ -110,7 +110,7 @@
   <details class="card lab-prompt" id="lab-policy">
     <summary>Append policy <span class="mono" id="lab-policy-state"></span></summary>
     <p>Which <code>session.*.append</code> event carries the client's result to GPT-Live on your next call. Edits stay in this browser; each trace records the policy as the <code>live_append_policy</code> event and each <code>live_append</code> its <code>moment</code>.</p>
-    <label>Result is sent as <select id="lab-policy-preset">{% for name in presets %}<option value="{{ name }}">session.{{ name }}.append{{ " (HL default)" if name == "commentary" else "" }}</option>{% endfor %}</select></label>
+    <label>Result is sent as <select id="lab-policy-preset">{% for name, p in presets.items() %}<option value="{{ name }}">session.{{ p.result.channel }}.append{{ " (HL default)" if name == "commentary" else "" if name == p.result.channel else " (" ~ name ~ ")" }}</option>{% endfor %}</select></label>
     <label>Result text <span class="hint">({request}, {output})</span>
       <textarea id="lab-policy-result" spellcheck="false" style="min-height:44px"></textarea></label>
     <label>Session note <span class="hint">(ends the session instructions; tells the model where results come from)</span>
