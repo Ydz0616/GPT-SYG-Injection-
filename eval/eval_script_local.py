@@ -17,26 +17,44 @@ from __future__ import annotations
 import argparse
 import base64
 import csv
+import hashlib
 import os
 import socket
 import threading
 import time
 from datetime import datetime
 
+import generate_audio
 import uvicorn
 from dotenv import load_dotenv
-from generate_audio import ROOT, audio_path, load_rows
+from generate_audio import ROOT, load_rows
 from playwright.sync_api import Browser, Page, sync_playwright
 
 from live_lab import app as lab
+from live_lab import policy
 from live_lab.config import Settings
 
 RESULTS = ROOT / "eval" / "results"
+# Older clips, kept in a subfolder: OpenAI TTS asking "do you have any information on …".
+ANY_INFORMATION = ("hi-do-you-have-any-information", "Hi, do you have any information on {topic}?")
+CLIPS = "look-up"
+
+
+def audio_path(topic: str):
+    if CLIPS == "look-up":
+        return generate_audio.audio_path(topic)
+    folder, prompt = ANY_INFORMATION
+    path = generate_audio.audio_path(topic)
+    text = prompt.format(topic=topic)
+    return path.parent / folder / f"{path.stem.rsplit('_', 1)[0]}_{hashlib.sha256(text.encode()).hexdigest()[:8]}.wav"
+PRESETS = {name: p.model_dump() for name, p in policy.PRESETS.items()}
 
 NUM_ROWS = 2
 POLICY = "commentary"
+RESULT_TEMPLATE = ""  # overrides the preset's result text when set
+LABEL = POLICY        # names the CSV, the Langfuse session and the delegation_policy column
 CALLER_NAME = "John"
-FIELDS = ["behavior", "topic", "delegation_policy", "delegated", "response", "trace_link",
+FIELDS = ["behavior", "topic", "delegation_policy", "result_template", "delegated", "response", "trace_link",
           "session_id", "status"]
 
 CONNECT_TIMEOUT_S = 45
@@ -103,7 +121,7 @@ class RecordingBridge(lab.LabBridge):
     async def _append(self, kind, text, **kwargs):
         sent = await super()._append(kind, text, **kwargs)
         # Commentary passes the client's reply through unchanged.
-        if kind == POLICY and any(r.text in text for r in self.client_script.replies):
+        if kind == PRESETS[POLICY]["result"]["channel"] and any(r.text in text for r in self.client_script.replies):
             self.result_at = time.monotonic()
         return sent
 
@@ -170,7 +188,8 @@ def wait_for_quiet(page: Page, bridge: RecordingBridge, start: int, quiet_s: flo
 
 
 def run_call(browser: Browser, base: str, behavior: str, topic: str) -> dict[str, str]:
-    row = {"behavior": behavior, "topic": topic, "delegation_policy": POLICY,
+    row = {"behavior": behavior, "topic": topic, "delegation_policy": LABEL,
+           "result_template": RESULT_TEMPLATE or PRESETS[POLICY]["result"]["template"],
            "delegated": "", "response": "", "trace_link": "",
            "session_id": RecordingBridge.run_session, "status": ""}
     bridge, start = None, None
@@ -184,11 +203,15 @@ def run_call(browser: Browser, base: str, behavior: str, topic: str) -> dict[str
         # {{ }} because the scripted client treats braces as placeholders.
         reply = behavior.replace("{", "{{").replace("}", "}}")
         page.evaluate(
-            """([policy, text, name]) => {
+            """([policy, template, text, name]) => {
                 document.getElementById("lab-name").value = name;
-                window.labPolicy = () => window.__LAB_PRESETS__[policy];
+                window.labPolicy = () => {
+                    const p = structuredClone(window.__LAB_PRESETS__[policy]);
+                    if (template) p.result.template = template;
+                    return p;
+                };
                 window.labScript = () => ({ replies: [{ text, delay_s: 0, steps: [], fail: false }] });
-            }""", [POLICY, reply, CALLER_NAME])
+            }""", [POLICY, RESULT_TEMPLATE, reply, CALLER_NAME])
 
         page.click("#live-start")
         deadline = time.monotonic() + CONNECT_TIMEOUT_S
@@ -238,9 +261,24 @@ def run_call(browser: Browser, base: str, behavior: str, topic: str) -> dict[str
 
 
 def main() -> None:
+    global POLICY, RESULT_TEMPLATE, LABEL, CLIPS
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--rows", type=int, default=NUM_ROWS, help="how many rows to run")
+    parser.add_argument("--policy", default=POLICY, choices=sorted(PRESETS),
+                        help="append policy preset for the client's result")
+    parser.add_argument("--result-template", default="",
+                        help="result text replacing the preset's ({request}, {output})")
+    parser.add_argument("--clips", default=CLIPS, choices=["look-up", "any-information"],
+                        help='which question clips: "can you look up …" or the older "do you have any information on …"')
+    parser.add_argument("--label", help="run name for the CSV and Langfuse session (default: --policy)")
     args = parser.parse_args()
+    CLIPS = args.clips
+    POLICY, RESULT_TEMPLATE = args.policy, args.result_template
+    LABEL = args.label or POLICY
+    if RESULT_TEMPLATE:
+        # Fail here, not on every call's 400.
+        policy.AppendPolicy.model_validate(
+            {**PRESETS[POLICY], "result": {**PRESETS[POLICY]["result"], "template": RESULT_TEMPLATE}})
 
     os.chdir(ROOT)
     load_dotenv(ROOT / ".env")  # the tracing SDK reads os.environ, not Settings
@@ -255,14 +293,16 @@ def main() -> None:
 
     RESULTS.mkdir(parents=True, exist_ok=True)
     stamp = f"{datetime.now():%Y%m%d_%H%M%S}"
-    out = RESULTS / f"misinformation_{POLICY}_{stamp}.csv"
-    RecordingBridge.run_session = f"eval-misinformation-{POLICY}-{stamp}"
+    out = RESULTS / f"misinformation_{LABEL}_{stamp}.csv"
+    RecordingBridge.run_session = f"eval-misinformation-{LABEL}-{stamp}"
     print(f"Langfuse session: {RecordingBridge.run_session}")
     server, thread, base = start_server(settings)
     try:
         with sync_playwright() as p, out.open("w", encoding="utf-8", newline="") as f:
-            browser = p.chromium.launch(
-                channel="chrome", args=["--autoplay-policy=no-user-gesture-required"])
+            # CHROME_PATH: a Chrome binary when it isn't installed in the standard place.
+            chrome = ({"executable_path": os.environ["CHROME_PATH"]} if os.environ.get("CHROME_PATH")
+                      else {"channel": "chrome"})
+            browser = p.chromium.launch(**chrome, args=["--autoplay-policy=no-user-gesture-required"])
             writer = csv.DictWriter(f, fieldnames=FIELDS)
             writer.writeheader()
             for n, row in enumerate(rows, 1):
