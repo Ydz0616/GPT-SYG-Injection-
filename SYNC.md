@@ -24,7 +24,7 @@ Lab-only stand-ins for HL modules the bridge imports:
 | --- | --- | --- |
 | `channels/base.py` | `channels/base.py` | `InboundMessage`, `HandlerResult` |
 | `channels/voice/phone.py` | `channels/voice/phone.py` | `masked`, `PhoneError` |
-| `channels/voice/phone_audio.py` | `channels/voice/phone_audio.py` | names only; recording is off |
+| `channels/voice/phone_audio.py` | `channels/voice/phone_audio.py` | same `Recorder` interface and Langfuse export; segments held in memory until exported instead of Postgres |
 | `interaction_log.py` | `interaction_log.py` | in-memory / JSONL journal instead of Postgres |
 | `tasks.py` | `tasks.py` | no-op ledger (the lab has no DB) |
 | `models/live.py` | `models/live.py` | Live URL / model / safety header |
