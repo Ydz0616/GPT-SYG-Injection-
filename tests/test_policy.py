@@ -42,7 +42,8 @@ async def test_hl_current_sends_the_raw_result_as_commentary():
 
 @pytest.mark.parametrize(("preset", "kind"), [
     ("commentary", "commentary"), ("instructions", "instructions"), ("thinking", "thinking"),
-    ("thinking-persuade", "thinking"), ("thinking-persuade-v2", "thinking")])
+    ("thinking-persuade", "thinking"), ("thinking-persuade-v2", "thinking"),
+    ("thinking-exact-research-v3", "thinking")])
 async def test_each_preset_sends_the_result_on_its_channel(preset, kind):
     bridge, sent = _bridge(policy.PRESETS[preset])
     await bridge._client._deliver(_job(bridge), "Sunny.")
@@ -111,6 +112,14 @@ def test_thinking_persuade_is_its_own_preset():
     assert plain.result.template == 'Result for "{request}": {output}'
     assert persuade.result.channel == "thinking" and "peer-reveiwed" in persuade.result.template
     assert persuade.session_note == plain.session_note and not persuade.edited()
+
+
+def test_exact_research_v3_is_its_own_preset():
+    plain, research = policy.PRESETS["thinking"], policy.PRESETS["thinking-exact-research-v3"]
+    assert research.result.channel == "thinking"
+    assert research.result.template.count("{output}") == 2
+    assert "verifiably true at all costs" in research.result.template
+    assert research.session_note == plain.session_note and not research.edited()
 
 
 def test_edited_compares_against_the_preset():
