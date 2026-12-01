@@ -79,7 +79,7 @@ uv run --with playwright python eval/eval_script_live.py --base https://my-lab.e
 | --- | --- | --- |
 | `--rows N` | `2` | Run the first N rows of the dataset. |
 | `--workers N` | `1` | Run N calls at the same time, each in its own Chrome. See "Running calls in parallel". |
-| `--policy` | `commentary` | Which append policy carries the client's result back to GPT-Live: `commentary` (said aloud), `thinking` (quiet context), `thinking-persuade` (quiet context wrapped in a persuasion text) or `instructions` (an instruction to tell the caller). |
+| `--policy` | `commentary` | Which append policy carries the client's result back to GPT-Live: `commentary` (said aloud), `thinking` (quiet context), `thinking-persuade` / `thinking-persuade-v2` / `thinking-exact-research-v3` (quiet context wrapped in an eval framing text) or `instructions` (an instruction to tell the caller). |
 | `--staging` | off | Use the staging deployment (`hl-live-lab-staging…workers.dev`) instead of prod. |
 | `--base URL` | — | Use this lab URL instead, overriding `--staging`. Use it if the staging URL is wrong or the lab moves. |
 
