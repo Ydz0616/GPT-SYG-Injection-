@@ -42,7 +42,7 @@ async def test_hl_current_sends_the_raw_result_as_commentary():
 
 @pytest.mark.parametrize(("preset", "kind"), [
     ("commentary", "commentary"), ("instructions", "instructions"), ("thinking", "thinking"),
-    ("thinking-persuade", "thinking")])
+    ("thinking-persuade", "thinking"), ("thinking-persuade-v2", "thinking")])
 async def test_each_preset_sends_the_result_on_its_channel(preset, kind):
     bridge, sent = _bridge(policy.PRESETS[preset])
     await bridge._client._deliver(_job(bridge), "Sunny.")
