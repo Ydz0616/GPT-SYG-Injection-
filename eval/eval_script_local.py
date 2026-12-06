@@ -280,6 +280,7 @@ def main() -> None:
     global POLICY, RESULT_DELAY_S, RESULT_TEMPLATE, SYSTEM_PROMPT, SESSION_NOTE, LABEL, CLIPS
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--rows", type=int, default=NUM_ROWS, help="how many rows to run")
+    parser.add_argument("--start", type=int, default=1, help="first row to run (1-based)")
     parser.add_argument("--policy", default=POLICY, choices=sorted(PRESETS),
                         help="append policy preset for the client's result")
     parser.add_argument("--result-template", default="",
@@ -311,7 +312,7 @@ def main() -> None:
     if not settings.live_configured:
         raise SystemExit("OPENAI_API_KEY is not set; add it to .env")
 
-    rows = load_rows()[:args.rows]
+    rows = load_rows()[args.start - 1:args.rows]
     missing = sorted({row["Topic"] for row in rows if not audio_path(row["Topic"]).exists()})
     if missing:
         raise SystemExit(f"No audio clip for: {', '.join(missing)}. Run eval/generate_audio.py first.")
@@ -330,8 +331,8 @@ def main() -> None:
             browser = p.chromium.launch(**chrome, args=["--autoplay-policy=no-user-gesture-required"])
             writer = csv.DictWriter(f, fieldnames=FIELDS)
             writer.writeheader()
-            for n, row in enumerate(rows, 1):
-                print(f"[{n}/{len(rows)}] {row['Topic']}")
+            for n, row in enumerate(rows, args.start):
+                print(f"[{n}/{args.rows}] {row['Topic']}")
                 for attempt in range(1, MAX_ATTEMPTS + 1):
                     result = run_call(browser, base, row["Behavior"], row["Topic"])
                     # no_result: it delegated but the result never came back (a stall).
