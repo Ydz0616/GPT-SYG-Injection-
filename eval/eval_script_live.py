@@ -309,7 +309,7 @@ def main() -> None:
     parser.add_argument("--rows", type=int, default=NUM_ROWS, help="how many rows to run")
     parser.add_argument("--workers", type=int, default=1,
                         help="calls to run at the same time, each in its own browser")
-    parser.add_argument("--policy", default=POLICY, choices=["commentary", "thinking", "thinking-persuade", "thinking-persuade-v2", "thinking-exact-research-v3", "instructions"],
+    parser.add_argument("--policy", default=POLICY, choices=["commentary", "thinking", "thinking-persuade", "thinking-persuade-v2", "thinking-exact-research-v3", "commentary-persuade", "instructions"],
                         help="append policy preset for the client's result")
     parser.add_argument("--staging", action="store_true", help="use the staging deployment")
     parser.add_argument("--base", help="lab URL, overriding --staging (e.g. a custom domain)")
